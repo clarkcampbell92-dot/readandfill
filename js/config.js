@@ -14,6 +14,5 @@ window.READANDFILL_CONFIG = {
   githubUrl: 'https://github.com/clarkcampbell92-dot/readandfill',
 
   // Contact email for accessibility feedback or questions
-  // Example: 'hello@readandfill.com'
-  contactEmail: ''
+  contactEmail: 'hello@readandfill.com'
 };
