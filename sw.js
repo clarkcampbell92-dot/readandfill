@@ -6,7 +6,7 @@
    - Cache-first for vendored libraries & icons.
    ========================================================================== */
 
-const CACHE_NAME = 'readandfill-offline-v4';
+const CACHE_NAME = 'readandfill-offline-v5';
 const ASSETS = [
   './',
   './index.html',
@@ -89,21 +89,22 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // App shell (HTML, CSS, JS, manifest): network-first, falling back to cache when offline or 5xx
+  // App shell (HTML, CSS, JS, manifest): network-first with cache revalidation, falling back to cache when offline or 5xx
+  const canonicalKey = url.origin + url.pathname;
   event.respondWith(
-    fetch(event.request)
+    fetch(event.request, { cache: 'no-cache' })
       .then((response) => {
         if (response && response.status === 200) {
           const clone = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+          caches.open(CACHE_NAME).then((cache) => cache.put(canonicalKey, clone));
           return response;
         }
         if (response && response.status >= 500) {
-          return caches.match(event.request, { ignoreSearch: true }).then((cached) => cached || response);
+          return caches.match(canonicalKey, { ignoreSearch: true }).then((cached) => cached || response);
         }
         return response;
       })
-      .catch(() => caches.match(event.request, { ignoreSearch: true }).then((cached) => {
+      .catch(() => caches.match(canonicalKey, { ignoreSearch: true }).then((cached) => {
         if (cached) return cached;
         if (event.request.mode === 'navigate') return caches.match('./index.html');
         return new Response('', { status: 503, statusText: 'Offline' });

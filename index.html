@@ -17,7 +17,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="styles.css?v=5">
 </head>
 <body>
   <a href="#main-content" class="skip-link">Skip to main content</a>
@@ -471,6 +471,9 @@
 
   <footer class="app-footer" role="contentinfo">
     <p>Read &amp; Fill runs 100% offline in your browser. Zero tracking, zero cloud storage, zero accounts.</p>
+    <p id="footer-contact-line" class="footer-contact hidden">
+      Accessibility feedback or questions: <a id="footer-contact-link" class="inline-link" href="#"></a>
+    </p>
     <div class="footer-actions">
       <button type="button" id="footer-privacy-btn" class="action-btn secondary small-btn">
         Privacy &amp; Offline Proof
@@ -609,7 +612,7 @@
 
       <div id="donate-live-wrap" class="dialog-link-box hidden">
         <a id="donate-external-link" class="action-btn primary large-cta" href="#" target="_blank" rel="noopener noreferrer">
-          Donate / Buy Me a Coffee
+          Support Read &amp; Fill on Ko-fi
         </a>
       </div>
 
@@ -627,10 +630,10 @@
   <script src="vendor/pdf-lib.min.js"></script>
 
   <!-- Read & Fill Config & Modules -->
-  <script src="js/config.js"></script>
-  <script src="js/pdf-analyzer.js"></script>
-  <script src="js/pdf-writer.js"></script>
-  <script src="js/demo-pdfs.js"></script>
-  <script src="js/app.js"></script>
+  <script src="js/config.js?v=5"></script>
+  <script src="js/pdf-analyzer.js?v=5"></script>
+  <script src="js/pdf-writer.js?v=5"></script>
+  <script src="js/demo-pdfs.js?v=5"></script>
+  <script src="js/app.js?v=5"></script>
 </body>
 </html>

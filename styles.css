@@ -1400,6 +1400,28 @@ body.speech-dock-open {
   color: var(--text-muted);
 }
 
+.footer-contact {
+  margin: 10px 0 0;
+  color: var(--text);
+  font-weight: 700;
+}
+
+.inline-link {
+  color: var(--accent);
+  font-weight: 800;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-thickness: 2px;
+  border-radius: 4px;
+  padding: 2px 4px;
+}
+
+.inline-link:hover {
+  background: var(--accent);
+  color: var(--accent-text);
+  text-decoration: none;
+}
+
 .footer-actions {
   display: flex;
   flex-wrap: wrap;
