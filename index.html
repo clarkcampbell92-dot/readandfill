@@ -1,0 +1,630 @@
+<!DOCTYPE html>
+<html lang="en" class="theme-yellow-black size-large">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; worker-src 'self' blob:; frame-src blob:; child-src blob:; connect-src 'none'; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+  <meta name="theme-color" content="#000000">
+  <meta name="description" content="Read & Fill: private, browser-based accessible PDF reader and form filler built for low-vision and screen-reader users. Zero uploads, zero tracking.">
+  <title>Read &amp; Fill — Private Accessible PDF Reader &amp; Form Filler</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a href="#main-content" class="skip-link">Skip to main content</a>
+
+  <!-- Screen-reader live status region -->
+  <div id="sr-announcer" class="sr-only" aria-live="polite" aria-atomic="true"></div>
+
+  <!-- Clean, Uncluttered Top Bar -->
+  <header class="top-bar" role="banner">
+    <div class="top-bar-inner">
+      <div class="brand-row">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true">RF</span>
+          <div>
+            <h1 class="brand-title">Read &amp; Fill</h1>
+            <p class="brand-subtitle">Accessible PDF Reader &amp; Form Filler</p>
+          </div>
+        </div>
+
+        <div class="top-right-controls">
+          <button type="button" id="open-privacy-badge-btn" class="privacy-pill privacy-pill-btn">
+            <span class="privacy-dot" aria-hidden="true"></span>
+            <span id="privacy-pill-text">100% Private &middot; Verify Offline</span>
+          </button>
+
+          <button type="button" id="toggle-settings-btn" class="action-btn secondary small-btn" aria-expanded="false" aria-controls="settings-drawer">
+            Display &amp; Voice Settings
+          </button>
+
+          <button type="button" id="top-tips-btn" class="action-btn secondary small-btn">
+            Keyboard &amp; Screen Reader Tips
+          </button>
+        </div>
+      </div>
+
+      <!-- Collapsible Display & Voice Settings Drawer -->
+      <div id="settings-drawer" class="settings-drawer hidden" role="region" aria-label="Display and voice settings">
+        <div class="settings-grid">
+          <div class="control-group">
+            <span class="control-label" id="size-label">Text Size:</span>
+            <div class="segmented" role="group" aria-labelledby="size-label">
+              <button type="button" class="seg-btn active" data-size="size-large" aria-pressed="true" aria-label="Large text size">Large</button>
+              <button type="button" class="seg-btn" data-size="size-xlarge" aria-pressed="false" aria-label="X-Large text size">X-Large</button>
+              <button type="button" class="seg-btn" data-size="size-huge" aria-pressed="false" aria-label="Huge text size">Huge</button>
+              <button type="button" class="seg-btn" data-size="size-massive" aria-pressed="false" aria-label="Massive text size">Massive</button>
+            </div>
+          </div>
+
+          <div class="control-group">
+            <span class="control-label" id="theme-label">Colors:</span>
+            <div class="segmented" role="group" aria-labelledby="theme-label">
+              <button type="button" class="seg-btn active" data-theme="theme-yellow-black" aria-pressed="true">Yellow / Black</button>
+              <button type="button" class="seg-btn" data-theme="theme-white-black" aria-pressed="false">White / Black</button>
+              <button type="button" class="seg-btn" data-theme="theme-black-white" aria-pressed="false">Black / White</button>
+              <button type="button" class="seg-btn" data-theme="theme-cream" aria-pressed="false">Low-Glare Cream</button>
+            </div>
+          </div>
+
+          <div class="control-group">
+            <span class="control-label" id="speed-label">Voice Speed:</span>
+            <div class="segmented" role="group" aria-labelledby="speed-label">
+              <button type="button" class="seg-btn" data-speed="0.75" aria-pressed="false" aria-label="Slow voice speed, 0.75x">Slow</button>
+              <button type="button" class="seg-btn active" data-speed="1" aria-pressed="true" aria-label="Normal voice speed, 1x">Normal</button>
+              <button type="button" class="seg-btn" data-speed="1.25" aria-pressed="false" aria-label="Fast voice speed, 1.25x">Fast</button>
+              <button type="button" class="seg-btn" data-speed="1.5" aria-pressed="false" aria-label="Faster voice speed, 1.5x">Faster</button>
+              <button type="button" class="seg-btn" data-speed="1.85" aria-pressed="false" aria-label="Very Fast voice speed, 1.85x">Very Fast</button>
+            </div>
+          </div>
+
+          <div class="control-group voice-select-group">
+            <label class="control-label" for="voice-select">On-Device Voice:</label>
+            <select id="voice-select" class="compact-select" aria-label="Choose on-device speaking voice"></select>
+            <button type="button" id="test-voice-btn" class="action-btn secondary small-btn">
+              Test Voice
+            </button>
+          </div>
+          <p class="muted-note small-helper">
+            Only local on-device voices are listed so nothing you read aloud is ever sent to cloud voice servers.
+          </p>
+
+          <div class="control-group">
+            <label class="toggle-chip">
+              <input type="checkbox" id="toggle-hover-speech">
+              <span>Read Buttons Aloud on Mouse Hover</span>
+            </label>
+          </div>
+          <p class="muted-note small-helper">
+            Off by default so it won't talk over NVDA, JAWS, or VoiceOver. Turn on if you do not use a screen reader.
+          </p>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Always-Reachable Docked Reading Playback Bar (no aria-live spam while speaking!) -->
+  <div id="speech-bar" class="speech-bar hidden" role="region" aria-label="Read aloud playback controls">
+    <span id="speech-status-label" class="speech-status-label">Reading aloud...</span>
+    <div class="speech-bar-actions">
+      <button type="button" id="rewind-speech-btn" class="action-btn secondary small-btn">
+        &cularr; Back 15s
+      </button>
+      <button type="button" id="pause-speech-btn" class="action-btn primary small-btn">
+        Pause (Alt+P)
+      </button>
+      <button type="button" id="forward-speech-btn" class="action-btn secondary small-btn">
+        Forward 15s &curarr;
+      </button>
+      <button type="button" id="stop-speech-btn" class="action-btn secondary small-btn">
+        Stop (Esc)
+      </button>
+    </div>
+  </div>
+
+  <!-- Compact Step Indicator (non-interactive ordered list, not a nav landmark) -->
+  <div class="step-nav">
+    <ol class="step-list" aria-label="Progress steps">
+      <li id="step-ind-1" class="step-item current" aria-current="step">
+        <span class="step-num" aria-hidden="true">1</span>
+        <span class="step-text">Open PDF</span>
+      </li>
+      <li id="step-ind-2" class="step-item">
+        <span class="step-num" aria-hidden="true">2</span>
+        <span class="step-text">Read &amp; Fill</span>
+      </li>
+      <li id="step-ind-3" class="step-item">
+        <span class="step-num" aria-hidden="true">3</span>
+        <span class="step-text">Review &amp; Save</span>
+      </li>
+    </ol>
+  </div>
+
+  <main id="main-content" class="main-container" tabindex="-1">
+
+    <!-- ==================== STEP 1: OPEN LOCAL PDF ==================== -->
+    <section id="view-upload" class="screen" aria-labelledby="upload-heading">
+      <div class="hero-card">
+        <h2 id="upload-heading" class="section-heading">Open any PDF privately on your device</h2>
+        <p class="lead-text">
+          Read &amp; Fill turns any PDF into a large-print, high-contrast document and accessible form right inside your browser—listen aloud, save a screen-reader-friendly copy, or fill it out and save back to the original PDF.
+        </p>
+
+        <div id="drop-zone" class="drop-zone" role="region" aria-label="Open local PDF area">
+          <input
+            type="file"
+            id="pdf-file-input"
+            class="sr-only"
+            tabindex="-1"
+            aria-hidden="true"
+            accept="application/pdf,.pdf"
+          >
+          <p class="drop-zone-title">Drop your PDF here</p>
+          <p class="drop-zone-sub">or choose a file directly from your computer or phone (never sent online)</p>
+          <div class="upload-actions">
+            <button type="button" class="action-btn primary large-cta" id="choose-file-btn">
+              Choose PDF File
+            </button>
+          </div>
+        </div>
+
+        <div id="upload-status" class="status-banner hidden" role="status"></div>
+        <div id="upload-error" class="error-banner hidden" role="alert"></div>
+
+        <div class="demo-row">
+          <p class="muted-note">Want to test reading or filling first?</p>
+          <div class="demo-buttons">
+            <button type="button" id="demo-flat-btn" class="action-btn secondary">
+              Try Sample Clinic Packet (Read &amp; Fill)
+            </button>
+            <button type="button" id="demo-acro-btn" class="action-btn secondary">
+              Try Sample Fillable Application
+            </button>
+          </div>
+        </div>
+
+        <div class="trust-box">
+          <h3>How do I know this is safe for medical or financial PDFs?</h3>
+          <ul class="clean-list">
+            <li><strong>Your file never leaves your device:</strong> Clicking "Choose PDF File" opens the PDF directly inside your own browser—zero bytes are sent over the internet.</li>
+            <li><strong>Prove it yourself in 5 seconds:</strong> Once this page loads, turn off your Wi-Fi or turn on Airplane Mode. Read &amp; Fill still works 100%.</li>
+            <li><strong>Browser-enforced network lock:</strong> This site sends a strict security policy (<code>connect-src 'none'</code>) that physically blocks outgoing data requests, and Read Aloud uses only on-device voices.</li>
+            <li><strong>Nothing saved after you leave:</strong> Zero accounts, zero cookies, zero tracking. Clicking <em>Clear &amp; Start Over</em> or closing this tab wipes all document data from memory.</li>
+          </ul>
+          <div class="trust-actions">
+            <button type="button" id="open-privacy-from-upload-btn" class="action-btn secondary small-btn">
+              Full Safety FAQ &amp; Live Proof
+            </button>
+            <button type="button" id="install-app-upload-btn" class="action-btn secondary small-btn hidden">
+              Install Offline App
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== STEP 2: READ & FILL ==================== -->
+    <section id="view-form" class="screen hidden" aria-labelledby="doc-title-heading">
+
+      <div id="form-error-banner" class="error-banner hidden" role="alert"></div>
+
+      <!-- Clean, Focused Document Header Card -->
+      <div class="doc-header-card">
+        <div class="doc-header-top">
+          <div>
+            <p class="doc-badge-row">
+              <span id="pdf-type-badge" class="badge">PDF Detected</span>
+              <span id="pdf-stats-badge" class="badge secondary-badge">0 fields</span>
+            </p>
+            <h2 id="doc-title-heading" class="section-heading">Document</h2>
+          </div>
+          <div class="doc-header-actions">
+            <button type="button" id="read-whole-top-btn" class="action-btn secondary">
+              Read Whole PDF Aloud
+            </button>
+            <button type="button" id="jump-first-field-btn" class="action-btn primary">
+              Start Filling Form &darr;
+            </button>
+            <button type="button" id="start-over-btn" class="action-btn secondary small-btn">
+              Wipe &amp; Open Different PDF
+            </button>
+          </div>
+        </div>
+
+        <!-- Clean Primary Layout Switcher + Collapsible Form Options -->
+        <div class="mode-toolbar" role="region" aria-label="Document view controls">
+          <div class="mode-bar-row">
+            <div class="mode-group">
+              <span class="control-label" id="view-mode-label">View:</span>
+              <div class="segmented" role="group" aria-labelledby="view-mode-label">
+                <button type="button" id="mode-all-btn" class="seg-btn active" aria-pressed="true">
+                  Whole Document
+                </button>
+                <button type="button" id="mode-focus-btn" class="seg-btn" aria-pressed="false">
+                  One at a Time
+                </button>
+                <button type="button" id="mode-read-only-btn" class="seg-btn" aria-pressed="false">
+                  Reading Only
+                </button>
+              </div>
+            </div>
+
+            <div class="mode-quick-actions">
+              <button type="button" id="jump-next-section-btn" class="action-btn secondary small-btn">
+                Next Fillable Section &rarr;
+              </button>
+              <button type="button" id="toggle-form-options-btn" class="action-btn secondary small-btn" aria-expanded="false" aria-controls="form-options-drawer">
+                More Options
+              </button>
+            </div>
+          </div>
+
+          <div id="form-options-drawer" class="mode-toggles hidden">
+            <label class="toggle-chip">
+              <input type="checkbox" id="toggle-reading-blocks" checked>
+              <span>Show Reading Paragraphs</span>
+            </label>
+            <label class="toggle-chip" id="office-use-toggle-wrap">
+              <input type="checkbox" id="toggle-hide-office" checked>
+              <span>Hide Office-Use Fields</span>
+            </label>
+            <label class="toggle-chip" id="auto-read-toggle-wrap">
+              <input type="checkbox" id="toggle-auto-read">
+              <span>Auto-Read Each Step in One-at-a-Time Mode</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Compact Progress Bar (hidden in Reading Only mode or read-only PDFs) -->
+        <div id="progress-wrap" class="progress-wrap">
+          <div class="progress-meta">
+            <span id="progress-text">0 of 0 fields filled</span>
+            <span id="progress-percent">0%</span>
+          </div>
+          <div class="progress-track" role="progressbar" aria-label="Form completion progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="progress-bar">
+            <div class="progress-fill" id="progress-fill"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Restricted / Encrypted PDF Notice -->
+      <div id="encrypted-notice" class="warning-card hidden" role="note">
+        <h3>This PDF has editing restrictions</h3>
+        <p>
+          You can read it aloud and export an accessible copy (.html or .txt) cleanly, but saving filled answers directly back into a restricted PDF may not work in all PDF viewers. Double-check the visual preview on Step 3 before sending.
+        </p>
+      </div>
+
+      <!-- Key Info Alert Banner -->
+      <div id="key-alert-host" class="hidden"></div>
+
+      <!-- Accessible Reader & Conversion Tools -->
+      <details id="reader-tools-panel" class="key-info-card">
+        <summary class="key-info-summary" id="reader-tools-summary">
+          Read Aloud &amp; Save Accessible Copy (.html / .txt)
+        </summary>
+        <div class="key-info-body">
+          <p class="muted-note zero-margin">
+            Listen to the full document or save a screen-reader-friendly copy on your device. <em>Note: Exports include any form answers you have typed so far.</em>
+          </p>
+          <div class="page-jump-list">
+            <button type="button" id="read-whole-doc-btn" class="action-btn primary small-btn">
+              Read Whole PDF Aloud
+            </button>
+            <button type="button" id="export-accessible-html-btn" class="action-btn secondary small-btn">
+              Download Accessible Copy (.html)
+            </button>
+            <button type="button" id="export-plain-text-btn" class="action-btn secondary small-btn">
+              Download Plain Text (.txt)
+            </button>
+          </div>
+        </div>
+      </details>
+
+      <!-- Pertinent Info / Key Highlights Panel -->
+      <details id="key-info-panel" class="key-info-card">
+        <summary class="key-info-summary" id="key-info-summary">
+          Key Info, Contacts &amp; Page Jump Map
+        </summary>
+        <div id="key-info-body" class="key-info-body"></div>
+      </details>
+
+      <!-- Scanned PDF notice -->
+      <div id="scanned-notice" class="warning-card hidden" role="alert">
+        <h3>This PDF appears to be a scanned image</h3>
+        <p>
+          It does not contain readable digital text or built-in form fields. Right now Read &amp; Fill supports interactive fillable PDFs and digital blank-line PDFs. Offline OCR for scanned forms is planned for Version 2.
+        </p>
+      </div>
+
+      <!-- WHOLE DOCUMENT / READING ONLY VIEW -->
+      <div id="whole-form-container" class="form-flow" aria-label="Full document and form"></div>
+
+      <!-- ONE-AT-A-TIME FOCUS VIEW -->
+      <div id="focus-view-container" class="focus-flow hidden" aria-label="One item at a time view">
+        <div class="focus-nav-top">
+          <span id="focus-counter" class="focus-counter">Item 1 of 1</span>
+          <div class="focus-quick-jumps">
+            <button type="button" id="focus-next-reading-btn" class="action-btn secondary small-btn">
+              Next Reading Section &rarr;
+            </button>
+            <button type="button" id="focus-next-section-btn" class="action-btn secondary small-btn">
+              Next Fillable Section &rarr;
+            </button>
+            <button type="button" id="focus-next-unfilled-btn" class="action-btn secondary small-btn">
+              Next Empty Field
+            </button>
+          </div>
+        </div>
+
+        <div id="focus-card-host" class="focus-card-host"></div>
+
+        <div class="focus-nav-bottom">
+          <button type="button" id="focus-prev-btn" class="action-btn secondary nav-big-btn">
+            &larr; Previous
+          </button>
+          <button type="button" id="focus-next-btn" class="action-btn primary nav-big-btn">
+            Next &rarr;
+          </button>
+        </div>
+        <p class="shortcut-hint">
+          Shortcuts: <strong>Enter</strong> moves to next item &middot; <strong>Alt + Left / Right</strong> Previous/Next &middot; <strong>Alt + N</strong> Next Fillable Section &middot; <strong>Alt + P</strong> Pause Reading &middot; <strong>Esc</strong> Stop Reading
+        </p>
+      </div>
+
+      <!-- Bottom Review & Save Card -->
+      <div id="bottom-save-card" class="bottom-save-card">
+        <div>
+          <h3 id="bottom-save-heading">Finished with this PDF?</h3>
+          <p id="bottom-save-desc" class="muted-note">Review your answers and preview the filled PDF in Dark Mode, or save an accessible copy.</p>
+        </div>
+        <div class="bottom-save-actions">
+          <button type="button" id="bottom-export-html-btn" class="action-btn secondary hidden">
+            Download Accessible Copy (.html)
+          </button>
+          <button type="button" id="preview-pdf-btn" class="action-btn primary large-cta">
+            Review &amp; Preview Filled PDF &rarr;
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== STEP 3: REVIEW & DOWNLOAD ==================== -->
+    <section id="view-save" class="screen hidden" aria-labelledby="save-heading">
+      <div class="hero-card">
+        <h2 id="save-heading" class="section-heading">Review &amp; Download Your Filled PDF</h2>
+        <p id="save-summary-text" class="lead-text">
+          Review your answers and completed pages below, then click Download or Print when you are ready.
+        </p>
+
+        <div class="save-actions-row">
+          <button type="button" id="download-again-btn" class="action-btn primary large-cta">
+            Download Filled PDF
+          </button>
+          <button type="button" id="print-pdf-btn" class="action-btn secondary large-cta">
+            Print Filled PDF
+          </button>
+          <button type="button" id="back-to-edit-btn" class="action-btn secondary">
+            &larr; Go Back and Edit
+          </button>
+          <button type="button" id="clear-all-btn" class="action-btn secondary">
+            Clear &amp; Start Over
+          </button>
+        </div>
+
+        <!-- Large-Print Screen-Reader Review of All Entered Answers -->
+        <div class="answers-review-section" role="region" aria-labelledby="answers-review-heading">
+          <div class="answers-review-header">
+            <h3 id="answers-review-heading">Review All Your Answers</h3>
+            <button type="button" id="read-all-answers-btn" class="action-btn secondary small-btn">
+              Read All My Answers Aloud
+            </button>
+          </div>
+          <p class="muted-note">Double-check your typed answers in large print or listen to them aloud (numbers read digit-by-digit) before downloading or printing.</p>
+          <div id="unsigned-warning-box" class="warning-card hidden" role="region" aria-label="Unsigned signature reminder"></div>
+          <ul id="answers-review-list" class="answers-review-list"></ul>
+        </div>
+
+        <div id="support-nudge-box" class="support-nudge hidden">
+          <span>Read &amp; Fill is 100% free and private forever. Did this save you time?</span>
+          <button type="button" id="open-donate-step3-btn" class="action-btn secondary small-btn">
+            Support This Project
+          </button>
+        </div>
+
+        <div class="preview-section">
+          <div class="preview-header">
+            <h3>Visual Check (High-Contrast Preview)</h3>
+            <div class="preview-controls-stack">
+              <div class="preview-contrast-controls" role="group" aria-label="PDF preview contrast mode">
+                <span class="control-label">Preview Colors:</span>
+                <button type="button" class="seg-btn active" data-preview-mode="preview-dark" aria-pressed="true">Dark Mode</button>
+                <button type="button" class="seg-btn" data-preview-mode="preview-yellow" aria-pressed="false">Yellow / Black</button>
+                <button type="button" class="seg-btn" data-preview-mode="preview-normal" aria-pressed="false">Original Paper</button>
+              </div>
+              <div class="preview-zoom-controls">
+                <button type="button" id="preview-fit-btn" class="action-btn secondary small-btn">Fit Width</button>
+                <button type="button" id="preview-zoom-out" class="action-btn secondary small-btn" aria-label="Zoom out PDF preview">Zoom &minus;</button>
+                <span id="preview-zoom-label">125%</span>
+                <button type="button" id="preview-zoom-in" class="action-btn secondary small-btn" aria-label="Zoom in PDF preview">Zoom +</button>
+              </div>
+            </div>
+          </div>
+          <p class="muted-note">
+            Preview colors are for your eyes only—your downloaded or printed PDF keeps normal black-on-white formatting for the recipient.
+          </p>
+          <div id="preview-pages-host" class="preview-pages-host preview-dark"></div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <footer class="app-footer" role="contentinfo">
+    <p>Read &amp; Fill runs 100% offline in your browser. Zero tracking, zero cloud storage, zero accounts.</p>
+    <div class="footer-actions">
+      <button type="button" id="footer-privacy-btn" class="action-btn secondary small-btn">
+        Privacy &amp; Offline Proof
+      </button>
+      <button type="button" id="footer-a11y-btn" class="action-btn secondary small-btn">
+        Keyboard &amp; Screen Reader Tips
+      </button>
+      <button type="button" id="footer-donate-btn" class="action-btn secondary small-btn hidden">
+        Support / Donate
+      </button>
+      <button type="button" id="install-app-footer-btn" class="action-btn secondary small-btn hidden">
+        Install Offline App
+      </button>
+    </div>
+  </footer>
+
+  <!-- ==================== MODAL: PRIVACY & OFFLINE PROOF ==================== -->
+  <dialog id="modal-privacy" class="a11y-dialog" aria-labelledby="modal-privacy-title">
+    <div class="dialog-header">
+      <h2 id="modal-privacy-title" tabindex="-1">Privacy &amp; Offline Verification</h2>
+      <button type="button" class="action-btn secondary small-btn dialog-close-btn" data-close-dialog="modal-privacy">
+        Close (Esc)
+      </button>
+    </div>
+
+    <div class="dialog-body">
+      <div id="live-network-status" class="network-status-box"></div>
+      <div id="live-network-audit" class="network-status-box"></div>
+
+      <h3>Test It Yourself: The Airplane Mode Challenge</h3>
+      <p>
+        Don't take our word for it. Now that this page has loaded, <strong>turn off your Wi-Fi or turn on Airplane Mode</strong>. You can still open a PDF, read or fill it out, and download your finished file—proving nothing ever leaves your device.
+      </p>
+
+      <h3>Common Questions from Wary Users</h3>
+      <ul class="clean-list">
+        <li><strong>"When I click Choose PDF File, isn't that sending my file to your server?"</strong><br>No. Your browser reads the file straight from your hard drive into temporary memory on your device. Zero bytes cross the internet.</li>
+        <li><strong>"Could you or anyone else see my medical, SSN, or credit card details?"</strong><br>No—it is technically impossible. Read &amp; Fill has no backend server, no database, no login, no analytics, and blocks cloud TTS voices.</li>
+        <li><strong>"How can technical users verify this?"</strong><br>Press <strong>F12 &rarr; Network tab</strong> while opening and filling a PDF—you will see zero outgoing requests. The page also enforces <code>connect-src 'none'</code> in your browser.</li>
+        <li><strong>"What happens to my info when I'm done?"</strong><br>Clicking <em>Clear &amp; Start Over</em> or closing this tab wipes all PDF bytes and answers from memory immediately. Only your display settings (text size, colors, voice speed) are saved locally.</li>
+      </ul>
+
+      <div id="privacy-github-wrap" class="dialog-link-box hidden">
+        <a id="privacy-github-link" class="action-btn primary" href="#" target="_blank" rel="noopener noreferrer">
+          Verify Open-Source Code on GitHub
+        </a>
+      </div>
+
+      <div class="dialog-footer-actions">
+        <button type="button" id="clear-prefs-btn" class="action-btn secondary small-btn">
+          Reset Saved Display Settings
+        </button>
+        <button type="button" id="read-privacy-aloud-btn" class="action-btn secondary small-btn">
+          Read Aloud
+        </button>
+        <button type="button" class="action-btn primary small-btn" data-close-dialog="modal-privacy">
+          Got It
+        </button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- ==================== MODAL: KEYBOARD & SCREEN READER TIPS ==================== -->
+  <dialog id="modal-a11y" class="a11y-dialog" aria-labelledby="modal-a11y-title">
+    <div class="dialog-header">
+      <h2 id="modal-a11y-title" tabindex="-1">Keyboard &amp; Screen Reader Tips</h2>
+      <button type="button" class="action-btn secondary small-btn dialog-close-btn" data-close-dialog="modal-a11y">
+        Close (Esc)
+      </button>
+    </div>
+
+    <div class="dialog-body">
+      <p>
+        Read &amp; Fill is built with lived low-vision and screen-reader accessibility at the center, targeting WCAG AAA contrast and smooth navigation with NVDA, JAWS, VoiceOver, and screen magnifiers.
+      </p>
+
+      <h3>NVDA &amp; JAWS Navigation Tips (Browse Mode)</h3>
+      <ul class="clean-list">
+        <li><strong>Read directly with NVDA:</strong> In <em>Whole Document</em> or <em>Reading Only</em> view, use <code>NVDA + Down Arrow</code> (Say All) or standard arrow keys—no need for built-in Read Aloud unless you want it.</li>
+        <li><strong>Jump by Headings (<code>H</code>):</strong> Skim PDF pages and form sections cleanly in Whole Document view.</li>
+        <li><strong>Jump by Control Type:</strong> Press <code>E</code> for text boxes, <code>X</code> for checkboxes, <code>R</code> for radio choices, <code>C</code> for dropdowns, <code>L</code> for bullet lists, and <code>D</code> (NVDA) / <code>R</code> (JAWS) for page landmarks (including <em>Read aloud playback controls</em>).</li>
+        <li><strong>Mouse-Over with NVDA:</strong> Built-in hover speech is turned <em>off</em> by default so NVDA reads buttons cleanly without two voices talking at once.</li>
+      </ul>
+
+      <h3>macOS / iOS VoiceOver Tips</h3>
+      <ul class="clean-list">
+        <li>Use the <strong>Rotor</strong> (<code>VO + U</code> on Mac, twist two fingers on iPhone/iPad) to jump straight to <em>Headings</em>, <em>Form Controls</em>, or <em>Landmarks</em>.</li>
+        <li>Install as an offline app on iPhone/iPad Safari via <em>Share &rarr; Add to Home Screen</em>.</li>
+      </ul>
+
+      <h3>Built-In Read Aloud Controls</h3>
+      <ul class="clean-list">
+        <li><strong>Pause / Resume:</strong> Press <strong>Alt + P</strong> from anywhere, or press <strong>Spacebar</strong> while focused on the Pause button (starting Read Aloud moves focus there automatically).</li>
+        <li><strong>Back / Forward 15 seconds:</strong> Use the <em>Back 15s</em> and <em>Forward 15s</em> buttons in the docked playback bar (or Left / Right Arrow keys when not in a text box or screen-reader Browse Mode).</li>
+        <li><strong>Stop Reading:</strong> Press <strong>Escape</strong> anytime.</li>
+      </ul>
+
+      <h3>Form Filling Shortcuts</h3>
+      <ul class="clean-list">
+        <li><strong>Tab / Shift + Tab:</strong> Move cleanly between controls and form fields.</li>
+        <li><strong>Enter (inside a text box in One-at-a-Time mode):</strong> Advance to the next item.</li>
+        <li><strong>Alt + Left / Right Arrow:</strong> Previous / Next item in One-at-a-Time mode (when not editing text on macOS).</li>
+        <li><strong>Alt + N:</strong> Jump straight to the next fillable section.</li>
+        <li><strong>Voice Dictation:</strong> Built-in OS dictation (<code>Win + H</code> on Windows, Mac Dictation, or phone mic key) works in every text box. <em>Note: OS dictation is handled by your operating system and may use cloud speech unless offline dictation is enabled in your OS settings.</em></li>
+      </ul>
+
+      <p id="a11y-contact-line" class="muted-note hidden"></p>
+
+      <div class="dialog-footer-actions">
+        <button type="button" id="read-a11y-aloud-btn" class="action-btn secondary small-btn">
+          Read Aloud
+        </button>
+        <button type="button" class="action-btn primary small-btn" data-close-dialog="modal-a11y">
+          Close
+        </button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- ==================== MODAL: SUPPORT / DONATE ==================== -->
+  <dialog id="modal-donate" class="a11y-dialog" aria-labelledby="modal-donate-title">
+    <div class="dialog-header">
+      <h2 id="modal-donate-title" tabindex="-1">Support Read &amp; Fill</h2>
+      <button type="button" class="action-btn secondary small-btn dialog-close-btn" data-close-dialog="modal-donate">
+        Close (Esc)
+      </button>
+    </div>
+
+    <div class="dialog-body">
+      <p>
+        Read &amp; Fill is <strong>100% free and private for everyone</strong>—no accounts, no paywalls, and no ads.
+      </p>
+      <p>
+        If this tool saved you time or frustration with an inaccessible PDF, a voluntary tip helps cover domain costs and ongoing accessibility improvements (like offline scanned-PDF recognition).
+      </p>
+
+      <div id="donate-live-wrap" class="dialog-link-box hidden">
+        <a id="donate-external-link" class="action-btn primary large-cta" href="#" target="_blank" rel="noopener noreferrer">
+          Donate / Buy Me a Coffee
+        </a>
+      </div>
+
+      <div class="dialog-footer-actions">
+        <button type="button" class="action-btn secondary small-btn" data-close-dialog="modal-donate">
+          Close
+        </button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Offline Vendored PDF Libraries -->
+  <script src="vendor/pdf.worker.min.js"></script>
+  <script src="vendor/pdf.min.js"></script>
+  <script src="vendor/pdf-lib.min.js"></script>
+
+  <!-- Read & Fill Config & Modules -->
+  <script src="js/config.js"></script>
+  <script src="js/pdf-analyzer.js"></script>
+  <script src="js/pdf-writer.js"></script>
+  <script src="js/demo-pdfs.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

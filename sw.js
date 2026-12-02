@@ -1,0 +1,112 @@
+/* ==========================================================================
+   Read & Fill — Offline-Capable Service Worker (PWA)
+   - Allowlists only app-shell files for caching (user PDFs never touch cache).
+   - Network-first for HTML/CSS/JS so updates ship immediately when online,
+     falling back seamlessly to cache when offline / Airplane Mode.
+   - Cache-first for vendored libraries & icons.
+   ========================================================================== */
+
+const CACHE_NAME = 'readandfill-offline-v4';
+const ASSETS = [
+  './',
+  './index.html',
+  './styles.css',
+  './manifest.webmanifest',
+  './icons/icon-192.png',
+  './icons/icon-512.png',
+  './vendor/pdf.worker.min.js',
+  './vendor/pdf.min.js',
+  './vendor/pdf-lib.min.js',
+  './js/config.js',
+  './js/pdf-analyzer.js',
+  './js/pdf-writer.js',
+  './js/demo-pdfs.js',
+  './js/app.js'
+];
+
+const ALLOWED_PATHS = new Set([
+  '/',
+  '/index.html',
+  '/styles.css',
+  '/manifest.webmanifest',
+  '/icons/icon-192.png',
+  '/icons/icon-512.png',
+  '/vendor/pdf.worker.min.js',
+  '/vendor/pdf.min.js',
+  '/vendor/pdf-lib.min.js',
+  '/js/config.js',
+  '/js/pdf-analyzer.js',
+  '/js/pdf-writer.js',
+  '/js/demo-pdfs.js',
+  '/js/app.js'
+]);
+
+function isAllowedAsset(url) {
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') return false;
+  if (url.origin !== self.location.origin) return false;
+  if (ALLOWED_PATHS.has(url.pathname)) return true;
+  for (const p of ALLOWED_PATHS) {
+    if (p !== '/' && url.pathname.endsWith(p)) return true;
+  }
+  return false;
+}
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(
+    caches.open(CACHE_NAME)
+      .then((cache) => cache.addAll(ASSETS))
+      .then(() => self.skipWaiting())
+  );
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    caches.keys().then((keys) =>
+      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
+    ).then(() => self.clients.claim())
+  );
+});
+
+self.addEventListener('fetch', (event) => {
+  if (event.request.method !== 'GET') return;
+  const url = new URL(event.request.url);
+  if (!isAllowedAsset(url)) return;
+
+  // Immutable vendored libraries & icons: cache-first with safe offline fallback
+  if (url.pathname.includes('/vendor/') || url.pathname.includes('/icons/')) {
+    event.respondWith(
+      caches.match(event.request, { ignoreSearch: true }).then((cached) => {
+        if (cached) return cached;
+        return fetch(event.request).then((response) => {
+          if (response && response.status === 200) {
+            const clone = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+          }
+          return response;
+        }).catch(() => new Response('', { status: 503, statusText: 'Offline' }));
+      })
+    );
+    return;
+  }
+
+  // App shell (HTML, CSS, JS, manifest): network-first, falling back to cache when offline or 5xx
+  event.respondWith(
+    fetch(event.request)
+      .then((response) => {
+        if (response && response.status === 200) {
+          const clone = response.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+          return response;
+        }
+        if (response && response.status >= 500) {
+          return caches.match(event.request, { ignoreSearch: true }).then((cached) => cached || response);
+        }
+        return response;
+      })
+      .catch(() => caches.match(event.request, { ignoreSearch: true }).then((cached) => {
+        if (cached) return cached;
+        if (event.request.mode === 'navigate') return caches.match('./index.html');
+        return new Response('', { status: 503, statusText: 'Offline' });
+      }))
+  );
+});
