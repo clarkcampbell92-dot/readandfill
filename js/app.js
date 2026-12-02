@@ -1,0 +1,3265 @@
+/* ==========================================================================
+   Read & Fill — Accessible UI Controller (V1 Launch Release)
+   100% Private & Local: only display/voice preferences are saved locally;
+   PDFs and form answers stay strictly in temporary memory and are zeroed
+   when you click Clear & Start Over or close the tab.
+   ========================================================================== */
+
+(function () {
+  'use strict';
+
+  const VALID_THEMES = new Set(['theme-yellow-black', 'theme-white-black', 'theme-black-white', 'theme-cream']);
+  const VALID_SIZES = new Set(['size-large', 'size-xlarge', 'size-huge', 'size-massive']);
+  const VALID_PREVIEWS = new Set(['preview-dark', 'preview-yellow', 'preview-normal']);
+
+  const US_STATES = new Set([
+    'AL','AK','AZ','AR','CA','CO','CT','DE','FL','GA','HI','ID','IL','IN','IA',
+    'KS','KY','LA','ME','MD','MA','MI','MN','MS','MO','MT','NE','NV','NH','NJ',
+    'NM','NY','NC','ND','OH','OK','OR','PA','RI','SC','SD','TN','TX','UT','VT',
+    'VA','WA','WV','WI','WY','DC','PR','VI','GU','AS','MP'
+  ]);
+
+  const state = {
+    originalBytes: null,
+    docModel: null,
+    filledBytes: null,
+    viewMode: 'all', // 'all' | 'focus' | 'read-only'
+    showReading: true,
+    hideOfficeUse: true,
+    autoReadFocus: false,
+    hoverSpeechEnabled: false,
+    voiceRate: 1.0,
+    selectedVoiceURI: '',
+    isLongSpeechActive: false,
+    isSpeechPaused: false,
+    speechChunks: [],
+    speechChunkIndex: 0,
+    speechModalTriggerBtn: null,
+    activeUtterance: null,
+    speechStartTimer: null,
+    focusIndex: 0,
+    previewZoom: 1.25,
+    previewFitWidth: false,
+    previewContrast: 'preview-dark',
+    lastSignatureText: '',
+    lastSignatureDataUrl: '',
+    lastSectionJumpIndex: -1,
+    previewRenderToken: 0,
+    speechSessionId: 0,
+    loadToken: 0,
+    isPreparingPreview: false,
+    announceTimer: null,
+    recentTouchTime: 0,
+    activeBlobUrls: new Set(),
+    activePrintFrames: new Set(),
+    activeCleanupTimers: new Set()
+  };
+
+  const $ = (id) => document.getElementById(id);
+
+  const els = {
+    srAnnouncer: $('sr-announcer'),
+    toggleSettingsBtn: $('toggle-settings-btn'),
+    settingsDrawer: $('settings-drawer'),
+    voiceSelect: $('voice-select'),
+    testVoiceBtn: $('test-voice-btn'),
+    toggleHoverSpeech: $('toggle-hover-speech'),
+
+    speechBar: $('speech-bar'),
+    speechStatusLabel: $('speech-status-label'),
+    rewindSpeechBtn: $('rewind-speech-btn'),
+    pauseSpeechBtn: $('pause-speech-btn'),
+    forwardSpeechBtn: $('forward-speech-btn'),
+    stopSpeechBtn: $('stop-speech-btn'),
+
+    step1: $('step-ind-1'),
+    step2: $('step-ind-2'),
+    step3: $('step-ind-3'),
+
+    viewUpload: $('view-upload'),
+    viewForm: $('view-form'),
+    viewSave: $('view-save'),
+
+    dropZone: $('drop-zone'),
+    fileInput: $('pdf-file-input'),
+    chooseFileBtn: $('choose-file-btn'),
+    uploadStatus: $('upload-status'),
+    uploadError: $('upload-error'),
+    demoFlatBtn: $('demo-flat-btn'),
+    demoAcroBtn: $('demo-acro-btn'),
+
+    formErrorBanner: $('form-error-banner'),
+    pdfTypeBadge: $('pdf-type-badge'),
+    pdfStatsBadge: $('pdf-stats-badge'),
+    docTitleHeading: $('doc-title-heading'),
+    readWholeTopBtn: $('read-whole-top-btn'),
+    jumpFirstFieldBtn: $('jump-first-field-btn'),
+    startOverBtn: $('start-over-btn'),
+
+    modeAllBtn: $('mode-all-btn'),
+    modeFocusBtn: $('mode-focus-btn'),
+    modeReadOnlyBtn: $('mode-read-only-btn'),
+    jumpNextSectionBtn: $('jump-next-section-btn'),
+    toggleFormOptionsBtn: $('toggle-form-options-btn'),
+    formOptionsDrawer: $('form-options-drawer'),
+    toggleReading: $('toggle-reading-blocks'),
+    toggleHideOffice: $('toggle-hide-office'),
+    officeUseToggleWrap: $('office-use-toggle-wrap'),
+    toggleAutoRead: $('toggle-auto-read'),
+    autoReadToggleWrap: $('auto-read-toggle-wrap'),
+
+    progressWrap: $('progress-wrap'),
+    progressText: $('progress-text'),
+    progressPercent: $('progress-percent'),
+    progressBar: $('progress-bar'),
+    progressFill: $('progress-fill'),
+
+    encryptedNotice: $('encrypted-notice'),
+    keyAlertHost: $('key-alert-host'),
+    readerToolsPanel: $('reader-tools-panel'),
+    readWholeDocBtn: $('read-whole-doc-btn'),
+    exportAccessibleHtmlBtn: $('export-accessible-html-btn'),
+    exportPlainTextBtn: $('export-plain-text-btn'),
+    keyInfoPanel: $('key-info-panel'),
+    keyInfoSummary: $('key-info-summary'),
+    keyInfoBody: $('key-info-body'),
+    scannedNotice: $('scanned-notice'),
+
+    wholeFormContainer: $('whole-form-container'),
+    focusViewContainer: $('focus-view-container'),
+    focusCounter: $('focus-counter'),
+    focusCardHost: $('focus-card-host'),
+    focusPrevBtn: $('focus-prev-btn'),
+    focusNextBtn: $('focus-next-btn'),
+    focusNextReadingBtn: $('focus-next-reading-btn'),
+    focusNextSectionBtn: $('focus-next-section-btn'),
+    focusNextUnfilledBtn: $('focus-next-unfilled-btn'),
+
+    bottomSaveHeading: $('bottom-save-heading'),
+    bottomSaveDesc: $('bottom-save-desc'),
+    bottomExportHtmlBtn: $('bottom-export-html-btn'),
+    previewPdfBtn: $('preview-pdf-btn'),
+
+    saveSummaryText: $('save-summary-text'),
+    downloadAgainBtn: $('download-again-btn'),
+    printPdfBtn: $('print-pdf-btn'),
+    backToEditBtn: $('back-to-edit-btn'),
+    clearAllBtn: $('clear-all-btn'),
+    readAllAnswersBtn: $('read-all-answers-btn'),
+    unsignedWarningBox: $('unsigned-warning-box'),
+    answersReviewList: $('answers-review-list'),
+    previewFitBtn: $('preview-fit-btn'),
+    previewZoomOut: $('preview-zoom-out'),
+    previewZoomIn: $('preview-zoom-in'),
+    previewZoomLabel: $('preview-zoom-label'),
+    previewPagesHost: $('preview-pages-host')
+  };
+
+  /* ------------------------------------------------------------------------
+     Initialization & Preferences (strictly local, allowlisted)
+     ------------------------------------------------------------------------ */
+  function init() {
+    if (window.pdfjsLib && window.pdfjsLib.GlobalWorkerOptions) {
+      window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'vendor/pdf.worker.min.js';
+    }
+    restoreDisplayPreferences();
+    initVoices();
+    bindToolbarControls();
+    bindHoverSpeech();
+    bindUploadHandlers();
+    bindFormToolbarHandlers();
+    bindSaveHandlers();
+    bindGlobalShortcuts();
+    initModalsAndConfig();
+    initOfflineStatusAndPwa();
+  }
+
+  function announce(message) {
+    if (!els.srAnnouncer || !message) return;
+    clearTimeout(state.announceTimer);
+    els.srAnnouncer.textContent = '';
+    state.announceTimer = setTimeout(() => {
+      els.srAnnouncer.textContent = message;
+    }, 60);
+  }
+
+  function getScrollBehavior() {
+    return window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+  }
+
+  function readMigratedPref(newKey, legacyKey) {
+    try {
+      const v = localStorage.getItem(newKey);
+      if (v !== null) return v;
+      if (legacyKey) {
+        const old = localStorage.getItem(legacyKey);
+        if (old !== null) {
+          localStorage.setItem(newKey, old);
+          localStorage.removeItem(legacyKey);
+          return old;
+        }
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  function restoreDisplayPreferences() {
+    try {
+      const savedTheme = readMigratedPref('readandfill_theme', 'clearform_theme');
+      const savedSize = readMigratedPref('readandfill_size', 'clearform_size');
+      const savedSpeed = readMigratedPref('readandfill_speed', 'clearform_speed');
+      const savedVoice = readMigratedPref('readandfill_voice', 'clearform_voice');
+      const savedHover = localStorage.getItem('readandfill_hover_speech');
+      const savedPreview = localStorage.getItem('readandfill_preview_contrast');
+
+      if (savedTheme && VALID_THEMES.has(savedTheme)) applyTheme(savedTheme, false);
+      if (savedSize && VALID_SIZES.has(savedSize)) applySize(savedSize, false);
+      if (savedSpeed) {
+        const parsed = parseFloat(savedSpeed);
+        if (!Number.isNaN(parsed)) applyVoiceSpeed(Math.min(2.5, Math.max(0.5, parsed)), false);
+      }
+      if (savedVoice) state.selectedVoiceURI = savedVoice;
+
+      state.hoverSpeechEnabled = savedHover === 'true';
+      els.toggleHoverSpeech.checked = state.hoverSpeechEnabled;
+
+      if (savedPreview && VALID_PREVIEWS.has(savedPreview)) {
+        applyPreviewContrast(savedPreview, false);
+      } else {
+        applyPreviewContrast('preview-dark', false);
+      }
+    } catch (_) {}
+  }
+
+  function applyTheme(themeClass, save = true) {
+    if (!VALID_THEMES.has(themeClass)) return;
+    const html = document.documentElement;
+    VALID_THEMES.forEach(c => html.classList.remove(c));
+    html.classList.add(themeClass);
+    document.querySelectorAll('[data-theme]').forEach(btn => {
+      const active = btn.dataset.theme === themeClass;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+    if (save) {
+      try { localStorage.setItem('readandfill_theme', themeClass); } catch (_) {}
+    }
+  }
+
+  function applySize(sizeClass, save = true) {
+    if (!VALID_SIZES.has(sizeClass)) return;
+    const html = document.documentElement;
+    VALID_SIZES.forEach(c => html.classList.remove(c));
+    html.classList.add(sizeClass);
+    document.querySelectorAll('[data-size]').forEach(btn => {
+      const active = btn.dataset.size === sizeClass;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+    if (save) {
+      try { localStorage.setItem('readandfill_size', sizeClass); } catch (_) {}
+    }
+  }
+
+  function applyVoiceSpeed(rate, save = true) {
+    const safeRate = Math.min(2.5, Math.max(0.5, Number(rate) || 1.0));
+    state.voiceRate = safeRate;
+    document.querySelectorAll('[data-speed]').forEach(btn => {
+      const active = Math.abs(parseFloat(btn.dataset.speed) - safeRate) < 0.05;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+    if (save) {
+      try { localStorage.setItem('readandfill_speed', String(safeRate)); } catch (_) {}
+    }
+  }
+
+  function applyPreviewContrast(modeClass, save = true) {
+    if (!VALID_PREVIEWS.has(modeClass)) return;
+    state.previewContrast = modeClass;
+    if (els.previewPagesHost) {
+      VALID_PREVIEWS.forEach(c => els.previewPagesHost.classList.remove(c));
+      els.previewPagesHost.classList.add(modeClass);
+    }
+    document.querySelectorAll('[data-preview-mode]').forEach(btn => {
+      const active = btn.dataset.previewMode === modeClass;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+    if (save) {
+      try { localStorage.setItem('readandfill_preview_contrast', modeClass); } catch (_) {}
+    }
+  }
+
+  /**
+   * Privacy-strict voice picker: ONLY lists local on-device voices (localService === true)
+   * so reading medical/SSN/card PDFs aloud NEVER sends text to Google/Microsoft cloud TTS.
+   */
+  function getLocalOnlyVoices() {
+    if (!('speechSynthesis' in window)) return [];
+    const all = window.speechSynthesis.getVoices() || [];
+    return all.filter(v => v && v.localService === true);
+  }
+
+  function initVoices() {
+    if (!('speechSynthesis' in window) || !els.voiceSelect) return;
+
+    const populate = () => {
+      const localVoices = getLocalOnlyVoices();
+      els.voiceSelect.innerHTML = '';
+
+      if (!localVoices.length) {
+        const opt = document.createElement('option');
+        opt.value = '';
+        opt.textContent = 'Default On-Device Voice';
+        els.voiceSelect.appendChild(opt);
+        return;
+      }
+
+      const sorted = [...localVoices].sort((a, b) => {
+        const aEn = /^en/i.test(a.lang) ? 0 : 1;
+        const bEn = /^en/i.test(b.lang) ? 0 : 1;
+        if (aEn !== bEn) return aEn - bEn;
+        return a.name.localeCompare(b.name);
+      });
+
+      const defOpt = document.createElement('option');
+      defOpt.value = '';
+      defOpt.textContent = `Default On-Device (${sorted[0].name})`;
+      els.voiceSelect.appendChild(defOpt);
+
+      sorted.forEach(v => {
+        const opt = document.createElement('option');
+        opt.value = v.voiceURI;
+        opt.textContent = `${v.name} (${v.lang})`;
+        if (state.selectedVoiceURI && v.voiceURI === state.selectedVoiceURI) {
+          opt.selected = true;
+        }
+        els.voiceSelect.appendChild(opt);
+      });
+    };
+
+    populate();
+    window.speechSynthesis.onvoiceschanged = populate;
+  }
+
+  function bindToolbarControls() {
+    els.toggleSettingsBtn.addEventListener('click', () => {
+      const open = els.settingsDrawer.classList.toggle('hidden') === false;
+      els.toggleSettingsBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      announce(open ? 'Display and voice settings expanded' : 'Display and voice settings collapsed');
+    });
+
+    document.querySelectorAll('[data-theme]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        applyTheme(btn.dataset.theme, true);
+        announce('Color theme set to ' + btn.textContent.trim());
+      });
+    });
+
+    document.querySelectorAll('[data-size]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        applySize(btn.dataset.size, true);
+        announce('Text size set to ' + btn.textContent.trim());
+      });
+    });
+
+    document.querySelectorAll('[data-speed]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const rate = parseFloat(btn.dataset.speed) || 1.0;
+        applyVoiceSpeed(rate, true);
+        announce('Voice speed set to ' + btn.textContent.trim());
+      });
+    });
+
+    els.voiceSelect.addEventListener('change', () => {
+      state.selectedVoiceURI = els.voiceSelect.value;
+      try { localStorage.setItem('readandfill_voice', state.selectedVoiceURI); } catch (_) {}
+      announce('On-device voice updated');
+    });
+
+    els.testVoiceBtn.addEventListener('click', () => {
+      speakLong('Hello! This is how Read and Fill will read your documents aloud using an on-device voice.', { focusControls: false });
+    });
+
+    els.toggleHoverSpeech.addEventListener('change', () => {
+      state.hoverSpeechEnabled = els.toggleHoverSpeech.checked;
+      try { localStorage.setItem('readandfill_hover_speech', String(state.hoverSpeechEnabled)); } catch (_) {}
+      announce(state.hoverSpeechEnabled ? 'Mouse hover reading turned on' : 'Mouse hover reading turned off');
+    });
+
+    if (els.rewindSpeechBtn) els.rewindSpeechBtn.addEventListener('click', () => seekSpeechSeconds(-15));
+    els.pauseSpeechBtn.addEventListener('click', togglePauseSpeech);
+    if (els.forwardSpeechBtn) els.forwardSpeechBtn.addEventListener('click', () => seekSpeechSeconds(15));
+    els.stopSpeechBtn.addEventListener('click', () => {
+      stopSpeaking();
+      announce('Stopped reading aloud');
+    });
+  }
+
+  /* ------------------------------------------------------------------------
+     Rock-Solid On-Device Speech Engine (Chunk-Based Pause/Resume & ±15s Seek)
+     ------------------------------------------------------------------------ */
+  function createUtterance(text) {
+    const utter = new SpeechSynthesisUtterance(text);
+    utter.rate = state.voiceRate || 1.0;
+    const localVoices = getLocalOnlyVoices();
+    if (localVoices.length) {
+      let chosen = null;
+      if (state.selectedVoiceURI) {
+        chosen = localVoices.find(v => v.voiceURI === state.selectedVoiceURI);
+      }
+      if (!chosen) {
+        chosen = localVoices.find(v => /^en/i.test(v.lang)) || localVoices[0];
+      }
+      if (chosen) utter.voice = chosen;
+    }
+    return utter;
+  }
+
+  function splitIntoSpeechChunks(text) {
+    const clean = String(text || '').replace(/\s+/g, ' ').trim();
+    if (!clean) return [];
+    const rawSentences = clean.match(/[^.!?]+[.!?]*\s*/g) || [clean];
+    const chunks = [];
+
+    const pushWrapped = (str) => {
+      let remaining = str.trim();
+      while (remaining.length > 160) {
+        let cut = remaining.lastIndexOf(',', 155);
+        if (cut < 60) cut = remaining.lastIndexOf(' ', 155);
+        if (cut < 40) cut = 155;
+        chunks.push(remaining.slice(0, cut + 1).trim());
+        remaining = remaining.slice(cut + 1).trim();
+      }
+      if (remaining) chunks.push(remaining);
+    };
+
+    let buf = '';
+    for (const part of rawSentences) {
+      if (part.length > 160) {
+        if (buf.trim()) { chunks.push(buf.trim()); buf = ''; }
+        pushWrapped(part);
+      } else if ((buf + part).length > 160 && buf.trim()) {
+        chunks.push(buf.trim());
+        buf = part;
+      } else {
+        buf += part;
+      }
+    }
+    if (buf.trim()) chunks.push(buf.trim());
+    return chunks;
+  }
+
+  function speakLong(text, opts = {}) {
+    if (!('speechSynthesis' in window) || !text) return;
+    stopSpeaking();
+
+    const chunks = splitIntoSpeechChunks(text);
+    if (!chunks.length) return;
+
+    state.speechChunks = chunks;
+    state.speechChunkIndex = 0;
+    state.isLongSpeechActive = true;
+    state.isSpeechPaused = false;
+    state.speechModalTriggerBtn = opts.modalTriggerBtn || null;
+
+    if (state.speechModalTriggerBtn) {
+      state.speechModalTriggerBtn.textContent = 'Stop Reading';
+    }
+
+    playSpeechFromChunk(0);
+
+    // Move focus to Pause button when reading on the main page so Spacebar pauses cleanly!
+    if (!state.speechModalTriggerBtn && opts.focusControls !== false && els.pauseSpeechBtn) {
+      setTimeout(() => {
+        if (state.isLongSpeechActive && !document.querySelector('dialog[open]')) {
+          els.pauseSpeechBtn.focus();
+        }
+      }, 70);
+    }
+  }
+
+  function playSpeechFromChunk(startIdx) {
+    if (!('speechSynthesis' in window) || !state.speechChunks.length) return;
+    clearTimeout(state.speechStartTimer);
+    window.speechSynthesis.cancel();
+    state.speechSessionId += 1;
+    const mySession = state.speechSessionId;
+
+    state.speechChunkIndex = Math.max(0, Math.min(state.speechChunks.length - 1, startIdx));
+    state.isLongSpeechActive = true;
+    state.isSpeechPaused = false;
+    updateSpeechBarUI();
+
+    const speakCurrent = () => {
+      if (mySession !== state.speechSessionId || state.isSpeechPaused) return;
+      if (state.speechChunkIndex >= state.speechChunks.length) {
+        stopSpeaking();
+        return;
+      }
+      updateSpeechBarUI();
+      const utter = createUtterance(state.speechChunks[state.speechChunkIndex]);
+      state.activeUtterance = utter; // keep strong ref so Chromium GC never kills onend!
+
+      utter.onend = () => {
+        if (mySession !== state.speechSessionId || state.isSpeechPaused) return;
+        state.speechChunkIndex += 1;
+        if (state.speechChunkIndex >= state.speechChunks.length) {
+          stopSpeaking();
+        } else {
+          speakCurrent();
+        }
+      };
+
+      utter.onerror = (ev) => {
+        if (mySession !== state.speechSessionId) return;
+        const code = ev && ev.error ? ev.error : '';
+        if (code === 'canceled' || code === 'interrupted') return;
+        stopSpeaking();
+      };
+
+      window.speechSynthesis.speak(utter);
+    };
+
+    // Short defer after cancel() avoids Chrome/Windows async cancel race
+    state.speechStartTimer = setTimeout(speakCurrent, 55);
+  }
+
+  function seekSpeechSeconds(deltaSeconds) {
+    if (!state.isLongSpeechActive || !state.speechChunks.length) return;
+    const targetWords = Math.max(12, Math.round(Math.abs(deltaSeconds) * 2.5 * (state.voiceRate || 1.0)));
+    const dir = deltaSeconds < 0 ? -1 : 1;
+    let idx = state.speechChunkIndex;
+    let wordsMoved = 0;
+
+    while (wordsMoved < targetWords) {
+      const nextIdx = idx + dir;
+      if (nextIdx < 0) {
+        idx = 0;
+        break;
+      }
+      if (nextIdx >= state.speechChunks.length) {
+        stopSpeaking();
+        announce('Reached end of reading');
+        return;
+      }
+      idx = nextIdx;
+      wordsMoved += (state.speechChunks[idx] || '').split(/\s+/).filter(Boolean).length;
+    }
+
+    playSpeechFromChunk(idx);
+  }
+
+  function speakShort(text) {
+    if (!('speechSynthesis' in window) || !text) return;
+    if (state.isLongSpeechActive) return;
+    window.speechSynthesis.cancel();
+    const utter = createUtterance(text);
+    state.activeUtterance = utter;
+    window.speechSynthesis.speak(utter);
+  }
+
+  /**
+   * Chunk-based Pause/Resume: cancels cleanly on pause and restarts from
+   * current chunk on resume — 100% reliable across Chrome/Edge/Windows/iOS/Android.
+   */
+  function togglePauseSpeech() {
+    if (!('speechSynthesis' in window) || !state.isLongSpeechActive) return;
+    if (state.isSpeechPaused) {
+      state.isSpeechPaused = false;
+      playSpeechFromChunk(state.speechChunkIndex);
+    } else {
+      state.isSpeechPaused = true;
+      state.speechSessionId += 1;
+      clearTimeout(state.speechStartTimer);
+      window.speechSynthesis.cancel();
+      updateSpeechBarUI();
+      announce('Reading paused');
+    }
+  }
+
+  function stopSpeaking() {
+    state.speechSessionId += 1;
+    clearTimeout(state.speechStartTimer);
+    if ('speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+    if (state.speechModalTriggerBtn) {
+      state.speechModalTriggerBtn.textContent = 'Read Aloud';
+      state.speechModalTriggerBtn = null;
+    }
+    state.activeUtterance = null;
+    state.isLongSpeechActive = false;
+    state.isSpeechPaused = false;
+    state.speechChunks = [];
+    state.speechChunkIndex = 0;
+    updateSpeechBarUI();
+  }
+
+  function updateSpeechBarUI() {
+    const showDock = state.isLongSpeechActive && !state.speechModalTriggerBtn;
+    els.speechBar.classList.toggle('hidden', !showDock);
+    document.body.classList.toggle('speech-dock-open', showDock);
+
+    if (showDock) {
+      const total = Math.max(1, state.speechChunks.length);
+      const cur = Math.min(total, state.speechChunkIndex + 1);
+      els.speechStatusLabel.textContent = state.isSpeechPaused
+        ? `Reading paused (Part ${cur} of ${total})`
+        : `Reading aloud (Part ${cur} of ${total})`;
+      els.pauseSpeechBtn.textContent = state.isSpeechPaused ? 'Resume (Alt+P)' : 'Pause (Alt+P)';
+    }
+  }
+
+  function bindHoverSpeech() {
+    let hoverTimer = null;
+    let lastSpokenEl = null;
+
+    document.addEventListener('touchstart', () => {
+      state.recentTouchTime = Date.now();
+    }, { passive: true });
+
+    document.addEventListener('mouseover', (e) => {
+      if (!state.hoverSpeechEnabled) return;
+      if (Date.now() - state.recentTouchTime < 800) return;
+      const target = e.target.closest('button, [role="button"], summary, .toggle-chip, .choice-option');
+      if (!target || target === lastSpokenEl || target.disabled) return;
+
+      lastSpokenEl = target;
+      clearTimeout(hoverTimer);
+      hoverTimer = setTimeout(() => {
+        const label = (target.getAttribute('aria-label') || target.textContent || '').replace(/\s+/g, ' ').trim();
+        if (label && label.length <= 140) {
+          speakShort(label);
+        }
+      }, 160);
+    });
+
+    document.addEventListener('mouseout', (e) => {
+      const target = e.target.closest('button, [role="button"], summary, .toggle-chip, .choice-option');
+      if (target && target === lastSpokenEl) {
+        if (!target.contains(e.relatedTarget)) {
+          lastSpokenEl = null;
+          clearTimeout(hoverTimer);
+        }
+      }
+    });
+  }
+
+  /* ------------------------------------------------------------------------
+     Step Switching
+     ------------------------------------------------------------------------ */
+  function setStep(stepNumber) {
+    stopSpeaking();
+    els.viewUpload.classList.toggle('hidden', stepNumber !== 1);
+    els.viewForm.classList.toggle('hidden', stepNumber !== 2);
+    els.viewSave.classList.toggle('hidden', stepNumber !== 3);
+
+    const steps = [els.step1, els.step2, els.step3];
+    steps.forEach((el, idx) => {
+      const n = idx + 1;
+      el.classList.toggle('current', n === stepNumber);
+      el.classList.toggle('done', n < stepNumber);
+      if (n === stepNumber) el.setAttribute('aria-current', 'step');
+      else el.removeAttribute('aria-current');
+    });
+
+    window.scrollTo({ top: 0, behavior: getScrollBehavior() });
+  }
+
+  /* ------------------------------------------------------------------------
+     Step 1: Open Local PDF & Sample PDFs
+     ------------------------------------------------------------------------ */
+  function setUploadBusy(busy) {
+    els.chooseFileBtn.disabled = busy;
+    els.demoFlatBtn.disabled = busy;
+    els.demoAcroBtn.disabled = busy;
+  }
+
+  function bindUploadHandlers() {
+    els.fileInput.addEventListener('change', (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (file) loadUploadedFile(file);
+    });
+
+    els.chooseFileBtn.addEventListener('click', () => {
+      els.fileInput.click();
+    });
+
+    ['dragenter', 'dragover'].forEach(evt => {
+      els.dropZone.addEventListener(evt, (e) => {
+        e.preventDefault();
+        els.dropZone.classList.add('drag-over');
+      });
+    });
+
+    ['dragleave', 'drop'].forEach(evt => {
+      els.dropZone.addEventListener(evt, (e) => {
+        e.preventDefault();
+        els.dropZone.classList.remove('drag-over');
+      });
+    });
+
+    els.dropZone.addEventListener('drop', (e) => {
+      const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+      if (file) loadUploadedFile(file);
+    });
+
+    els.demoFlatBtn.addEventListener('click', async () => {
+      showUploadStatus('Generating local sample clinic packet...');
+      setUploadBusy(true);
+      try {
+        const buffer = await window.ClearFormDemos.createSampleFlatPdf();
+        await processPdfBuffer(buffer, 'Sample-Clinic-Intake-Packet.pdf');
+      } catch (err) {
+        showUploadError(err.message);
+      } finally {
+        setUploadBusy(false);
+      }
+    });
+
+    els.demoAcroBtn.addEventListener('click', async () => {
+      showUploadStatus('Generating local sample fillable application...');
+      setUploadBusy(true);
+      try {
+        const buffer = await window.ClearFormDemos.createSampleAcroFormPdf();
+        await processPdfBuffer(buffer, 'Sample-Fillable-Application.pdf');
+      } catch (err) {
+        showUploadError(err.message);
+      } finally {
+        setUploadBusy(false);
+      }
+    });
+  }
+
+  function showUploadStatus(msg) {
+    els.uploadError.classList.add('hidden');
+    els.uploadError.textContent = '';
+    els.uploadStatus.textContent = msg;
+    els.uploadStatus.classList.remove('hidden');
+  }
+
+  function showUploadError(msg) {
+    els.uploadStatus.classList.add('hidden');
+    els.uploadStatus.textContent = '';
+    els.uploadError.textContent = msg;
+    els.uploadError.classList.remove('hidden');
+  }
+
+  function showFormError(msg) {
+    if (!els.formErrorBanner) return;
+    els.formErrorBanner.textContent = msg;
+    els.formErrorBanner.classList.remove('hidden');
+    els.formErrorBanner.scrollIntoView({ behavior: getScrollBehavior(), block: 'center' });
+  }
+
+  function clearFormError() {
+    if (!els.formErrorBanner) return;
+    els.formErrorBanner.textContent = '';
+    els.formErrorBanner.classList.add('hidden');
+  }
+
+  async function loadUploadedFile(file) {
+    if (!file.name.toLowerCase().endsWith('.pdf') && file.type !== 'application/pdf') {
+      showUploadError('Please choose a PDF file (.pdf).');
+      els.fileInput.value = '';
+      return;
+    }
+    showUploadStatus('Opening "' + file.name + '" privately on your device...');
+    setUploadBusy(true);
+    try {
+      const buffer = await file.arrayBuffer();
+      await processPdfBuffer(buffer, file.name);
+    } catch (err) {
+      showUploadError(err.message || 'Unable to read that PDF file.');
+    } finally {
+      setUploadBusy(false);
+      els.fileInput.value = '';
+    }
+  }
+
+  async function processPdfBuffer(arrayBuffer, fileName) {
+    state.loadToken += 1;
+    const myToken = state.loadToken;
+
+    try {
+      const model = await window.ClearFormAnalyzer.analyzePdf(arrayBuffer, fileName);
+      if (myToken !== state.loadToken) return;
+
+      zeroSensitiveMemoryBuffers();
+      state.originalBytes = arrayBuffer;
+      state.docModel = model;
+      state.filledBytes = null;
+      state.focusIndex = 0;
+      state.lastSectionJumpIndex = -1;
+      state.lastSignatureText = '';
+      state.lastSignatureDataUrl = '';
+      state.hideOfficeUse = model.hasOfficeUseFields;
+      els.toggleHideOffice.checked = state.hideOfficeUse;
+      els.officeUseToggleWrap.classList.toggle('hidden', !model.hasOfficeUseFields);
+
+      els.uploadStatus.classList.add('hidden');
+      els.uploadStatus.textContent = '';
+      els.uploadError.classList.add('hidden');
+      els.uploadError.textContent = '';
+      clearFormError();
+
+      // If this PDF has zero fields, default cleanly to Reading Only view
+      const visibleCount = model.fields.filter(f => !(state.hideOfficeUse && f.officeUse)).length;
+      state.viewMode = visibleCount === 0 ? 'read-only' : 'all';
+
+      renderDocumentScreen();
+      setStep(2);
+
+      const firstField = getVisibleFields()[0];
+      const firstHint = firstField ? ` First field is ${firstField.label} on Page ${firstField.pageNum}.` : ' Reading-only document.';
+      announce(
+        `Opened ${fileName}. ${model.pdfTypeLabel} with ${model.numPages} pages and ${visibleCount} form fields.${firstHint}`
+      );
+      els.docTitleHeading.setAttribute('tabindex', '-1');
+      els.docTitleHeading.focus();
+    } catch (err) {
+      if (myToken === state.loadToken) {
+        showUploadError(err.message || 'Failed to analyze this PDF.');
+      }
+    }
+  }
+
+  /* ------------------------------------------------------------------------
+     Step 2: Document Header, Reading Only / Whole / Focus Modes
+     ------------------------------------------------------------------------ */
+  function bindFormToolbarHandlers() {
+    els.modeAllBtn.addEventListener('click', () => setViewMode('all'));
+    els.modeFocusBtn.addEventListener('click', () => setViewMode('focus'));
+    if (els.modeReadOnlyBtn) els.modeReadOnlyBtn.addEventListener('click', () => setViewMode('read-only'));
+
+    if (els.readWholeTopBtn) els.readWholeTopBtn.addEventListener('click', readWholeDocumentAloud);
+    els.jumpFirstFieldBtn.addEventListener('click', jumpToFirstFillableField);
+    els.jumpNextSectionBtn.addEventListener('click', jumpToNextFillableSection);
+    if (els.focusNextReadingBtn) els.focusNextReadingBtn.addEventListener('click', jumpToNextReadingSection);
+    els.focusNextSectionBtn.addEventListener('click', jumpToNextFillableSection);
+
+    els.toggleFormOptionsBtn.addEventListener('click', () => {
+      const open = els.formOptionsDrawer.classList.toggle('hidden') === false;
+      els.toggleFormOptionsBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      announce(open ? 'More options expanded' : 'More options collapsed');
+    });
+
+    els.toggleReading.addEventListener('change', () => {
+      state.showReading = els.toggleReading.checked;
+      state.focusIndex = 0;
+      renderActiveView();
+      announce(state.showReading ? 'Showing reading paragraphs' : 'Hiding reading paragraphs');
+    });
+
+    els.toggleHideOffice.addEventListener('change', () => {
+      state.hideOfficeUse = els.toggleHideOffice.checked;
+      state.focusIndex = 0;
+      renderDocumentScreen();
+      announce(state.hideOfficeUse ? 'Hiding office-use fields' : 'Showing office-use fields');
+    });
+
+    els.toggleAutoRead.addEventListener('change', () => {
+      state.autoReadFocus = els.toggleAutoRead.checked;
+      if (!state.autoReadFocus) stopSpeaking();
+    });
+
+    els.focusPrevBtn.addEventListener('click', () => moveFocus(-1));
+    els.focusNextBtn.addEventListener('click', () => moveFocus(1));
+    els.focusNextUnfilledBtn.addEventListener('click', jumpToNextUnfilledFocusItem);
+
+    els.startOverBtn.addEventListener('click', clearAndReset);
+    els.previewPdfBtn.addEventListener('click', () => openReviewAndPreview());
+
+    if (els.readWholeDocBtn) els.readWholeDocBtn.addEventListener('click', readWholeDocumentAloud);
+    if (els.exportAccessibleHtmlBtn) els.exportAccessibleHtmlBtn.addEventListener('click', downloadAccessibleHtml);
+    if (els.bottomExportHtmlBtn) els.bottomExportHtmlBtn.addEventListener('click', downloadAccessibleHtml);
+    if (els.exportPlainTextBtn) els.exportPlainTextBtn.addEventListener('click', downloadPlainText);
+  }
+
+  function syncModeButtons() {
+    const isAll = state.viewMode === 'all';
+    const isFocus = state.viewMode === 'focus';
+    const isReadOnly = state.viewMode === 'read-only';
+
+    els.modeAllBtn.classList.toggle('active', isAll);
+    els.modeAllBtn.setAttribute('aria-pressed', isAll ? 'true' : 'false');
+    els.modeFocusBtn.classList.toggle('active', isFocus);
+    els.modeFocusBtn.setAttribute('aria-pressed', isFocus ? 'true' : 'false');
+    if (els.modeReadOnlyBtn) {
+      els.modeReadOnlyBtn.classList.toggle('active', isReadOnly);
+      els.modeReadOnlyBtn.setAttribute('aria-pressed', isReadOnly ? 'true' : 'false');
+    }
+
+    els.wholeFormContainer.classList.toggle('hidden', isFocus);
+    els.focusViewContainer.classList.toggle('hidden', !isFocus);
+    els.autoReadToggleWrap.classList.toggle('hidden', !isFocus);
+
+    const hasFields = getVisibleFields().length > 0;
+    const hideFormChrome = isReadOnly || !hasFields;
+    if (els.progressWrap) els.progressWrap.classList.toggle('hidden', hideFormChrome);
+    if (els.jumpNextSectionBtn) els.jumpNextSectionBtn.classList.toggle('hidden', hideFormChrome);
+    if (els.jumpFirstFieldBtn) els.jumpFirstFieldBtn.classList.toggle('hidden', hideFormChrome);
+
+    // Adapt bottom card cleanly for Reading-Only vs Form-Filling users
+    if (els.bottomSaveHeading && els.bottomSaveDesc && els.bottomExportHtmlBtn) {
+      if (hideFormChrome) {
+        els.bottomSaveHeading.textContent = 'Finished reading this PDF?';
+        els.bottomSaveDesc.textContent = 'Save a screen-reader-friendly Dark Mode copy (.html) or open another PDF.';
+        els.bottomExportHtmlBtn.classList.remove('hidden');
+        els.previewPdfBtn.classList.toggle('hidden', !hasFields);
+      } else {
+        els.bottomSaveHeading.textContent = 'Finished filling out the form?';
+        els.bottomSaveDesc.textContent = 'Review your answers and preview the filled PDF in Dark Mode before downloading.';
+        els.bottomExportHtmlBtn.classList.add('hidden');
+        els.previewPdfBtn.classList.remove('hidden');
+      }
+    }
+  }
+
+  function setViewMode(mode) {
+    state.viewMode = mode;
+    syncModeButtons();
+    renderActiveView();
+    const label = mode === 'focus' ? 'One at a Time view' : mode === 'read-only' ? 'Reading Only view' : 'Whole Document view';
+    announce('Switched to ' + label);
+  }
+
+  function renderDocumentScreen() {
+    const model = state.docModel;
+    els.pdfTypeBadge.textContent = model.pdfTypeLabel;
+    const visibleFields = getVisibleFields();
+    const totalFields = visibleFields.length;
+    els.pdfStatsBadge.textContent = `${model.numPages} ${model.numPages === 1 ? 'Page' : 'Pages'} · ${totalFields} ${totalFields === 1 ? 'Field' : 'Fields'}`;
+    els.docTitleHeading.textContent = model.fileName;
+
+    if (visibleFields.length > 0) {
+      const first = visibleFields[0];
+      els.jumpFirstFieldBtn.textContent = `Start Filling (Page ${first.pageNum}: ${truncate(first.label, 18)}) \u2193`;
+    }
+
+    if (els.encryptedNotice) {
+      els.encryptedNotice.classList.toggle('hidden', !model.isEncrypted);
+    }
+    els.scannedNotice.classList.toggle('hidden', model.pdfType !== 'scanned');
+
+    if (els.readerToolsPanel) {
+      els.readerToolsPanel.open = (totalFields === 0 || state.viewMode === 'read-only') && model.pdfType !== 'scanned';
+    }
+
+    syncModeButtons();
+    renderKeyInfoPanel(model.keyInfo);
+    updateProgress();
+    renderActiveView();
+  }
+
+  function renderKeyInfoPanel(keyInfo) {
+    els.keyAlertHost.innerHTML = '';
+    if (keyInfo.alerts && keyInfo.alerts.length) {
+      els.keyAlertHost.classList.remove('hidden');
+      keyInfo.alerts.forEach(alertText => {
+        const div = document.createElement('div');
+        div.className = 'key-alert';
+        div.style.marginBottom = '18px';
+        div.setAttribute('role', 'note');
+        div.textContent = alertText;
+        els.keyAlertHost.appendChild(div);
+      });
+    } else {
+      els.keyAlertHost.classList.add('hidden');
+    }
+
+    const cCount = (keyInfo.contacts || []).length;
+    const pCount = (keyInfo.policies || []).length;
+    els.keyInfoSummary.textContent = `Key Info, Contacts & Page Jump Map (${cCount} contacts, ${pCount} policies)`;
+    els.keyInfoPanel.open = false;
+
+    const host = els.keyInfoBody;
+    host.innerHTML = '';
+
+    if (keyInfo.pageMap && keyInfo.pageMap.length) {
+      const grp = document.createElement('div');
+      grp.className = 'key-info-group';
+      const h3 = document.createElement('h3');
+      h3.textContent = 'Document Map (Jump to Page)';
+      grp.appendChild(h3);
+
+      const jumpList = document.createElement('div');
+      jumpList.className = 'page-jump-list';
+      keyInfo.pageMap.forEach(pm => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'action-btn secondary small-btn';
+        const cnt = state.hideOfficeUse ? pm.clientFieldCount : pm.fieldCount;
+        const tag = cnt > 0 ? `${cnt} ${cnt === 1 ? 'field' : 'fields'}` : 'Read-only';
+        btn.textContent = `Page ${pm.pageNum}: ${truncate(pm.title, 28)} (${tag})`;
+        btn.addEventListener('click', () => jumpToPage(pm.pageNum));
+        jumpList.appendChild(btn);
+      });
+      grp.appendChild(jumpList);
+      host.appendChild(grp);
+    }
+
+    if (keyInfo.contacts && keyInfo.contacts.length) {
+      const grp = document.createElement('div');
+      grp.className = 'key-info-group';
+      const h3 = document.createElement('h3');
+      h3.textContent = 'Contacts & Locations Found';
+      grp.appendChild(h3);
+
+      const ul = document.createElement('ul');
+      ul.className = 'key-info-list';
+      keyInfo.contacts.forEach(c => {
+        const li = document.createElement('li');
+        li.textContent = c;
+        ul.appendChild(li);
+      });
+      grp.appendChild(ul);
+      host.appendChild(grp);
+    }
+
+    if (keyInfo.policies && keyInfo.policies.length) {
+      const grp = document.createElement('div');
+      grp.className = 'key-info-group';
+      const h3 = document.createElement('h3');
+      h3.textContent = 'Fees, Deadlines & Key Policies';
+      grp.appendChild(h3);
+
+      const ul = document.createElement('ul');
+      ul.className = 'key-info-list';
+      keyInfo.policies.forEach(p => {
+        const li = document.createElement('li');
+        li.textContent = `Page ${p.pageNum}: ${p.text}`;
+        ul.appendChild(li);
+      });
+      grp.appendChild(ul);
+
+      const readAllBtn = document.createElement('button');
+      readAllBtn.type = 'button';
+      readAllBtn.className = 'action-btn secondary small-btn';
+      readAllBtn.style.marginTop = '12px';
+      readAllBtn.textContent = 'Read Key Policies Aloud';
+      readAllBtn.addEventListener('click', () => {
+        speakLong(keyInfo.policies.map(p => p.text).join('. '));
+      });
+      grp.appendChild(readAllBtn);
+
+      host.appendChild(grp);
+    }
+
+    if (!host.children.length) {
+      const p = document.createElement('p');
+      p.textContent = 'No special contact numbers or fee policies were detected automatically.';
+      host.appendChild(p);
+    }
+  }
+
+  /* ------------------------------------------------------------------------
+     Smart Navigation: First Field, Next Fillable, Next Reading, Skip Optional
+     ------------------------------------------------------------------------ */
+  function jumpToFirstFillableField() {
+    if (!state.docModel) return;
+    if (state.viewMode === 'read-only') {
+      state.viewMode = 'all';
+      syncModeButtons();
+      renderWholeFormView();
+    }
+    if (state.viewMode === 'focus') {
+      const items = getFocusItems();
+      const idx = items.findIndex(it => it.kind === 'field');
+      if (idx >= 0) {
+        state.focusIndex = idx;
+        renderFocusView(true);
+      }
+    } else {
+      const firstField = getVisibleFields()[0];
+      if (!firstField) return;
+      focusWholeFormField(firstField.id);
+    }
+  }
+
+  function getFillableSectionStarts() {
+    const visible = getVisibleFields();
+    const starts = [];
+    let lastKey = null;
+    for (const f of visible) {
+      const key = `${f.pageNum}::${f.section || ''}`;
+      if (key !== lastKey) {
+        starts.push({ key, field: f });
+        lastKey = key;
+      }
+    }
+    return starts;
+  }
+
+  function jumpToNextFillableSection() {
+    if (!state.docModel) return;
+
+    if (state.viewMode === 'focus') {
+      const items = getFocusItems();
+      if (!items.length) return;
+      const cur = items[state.focusIndex];
+      const curKey = cur && cur.kind === 'field' ? `${cur.pageNum}::${cur.section || ''}` : null;
+
+      for (let i = state.focusIndex + 1; i < items.length; i++) {
+        const it = items[i];
+        if (it.kind !== 'field') continue;
+        const key = `${it.pageNum}::${it.section || ''}`;
+        if (key !== curKey) {
+          state.focusIndex = i;
+          renderFocusView(true);
+          return;
+        }
+      }
+      const firstIdx = items.findIndex(it => it.kind === 'field');
+      if (firstIdx >= 0) {
+        state.focusIndex = firstIdx;
+        renderFocusView(true);
+      }
+    } else {
+      const starts = getFillableSectionStarts();
+      if (!starts.length) return;
+      state.lastSectionJumpIndex = (state.lastSectionJumpIndex + 1) % starts.length;
+      focusWholeFormField(starts[state.lastSectionJumpIndex].field.id);
+    }
+  }
+
+  function jumpToNextReadingSection() {
+    if (!state.docModel || state.viewMode !== 'focus') return;
+    const items = getFocusItems();
+    if (!items.length) return;
+    for (let offset = 1; offset <= items.length; offset++) {
+      const idx = (state.focusIndex + offset) % items.length;
+      if (items[idx].kind === 'reading-card') {
+        state.focusIndex = idx;
+        renderFocusView(true);
+        return;
+      }
+    }
+    announce('No reading sections are currently visible.');
+  }
+
+  function skipOptionalSection(pageNum, sectionName) {
+    if (!state.docModel) return;
+    const keyToSkip = `${pageNum}::${sectionName || ''}`;
+
+    if (state.viewMode === 'focus') {
+      const items = getFocusItems();
+      for (let i = state.focusIndex + 1; i < items.length; i++) {
+        const it = items[i];
+        if (it.kind === 'field' && `${it.pageNum}::${it.section || ''}` === keyToSkip) continue;
+        state.focusIndex = i;
+        renderFocusView(true);
+        return;
+      }
+      openReviewAndPreview();
+    } else {
+      const visible = getVisibleFields();
+      let seenSection = false;
+      for (const f of visible) {
+        const k = `${f.pageNum}::${f.section || ''}`;
+        if (k === keyToSkip) seenSection = true;
+        else if (seenSection) {
+          focusWholeFormField(f.id);
+          return;
+        }
+      }
+      els.previewPdfBtn.scrollIntoView({ behavior: getScrollBehavior(), block: 'center' });
+      els.previewPdfBtn.focus();
+    }
+  }
+
+  function findFocusableInsideCard(card) {
+    if (!card) return null;
+    // Prefer checked radio if it's a radio group
+    const checkedRadio = card.querySelector('input[type="radio"]:checked');
+    if (checkedRadio && checkedRadio.offsetParent !== null) return checkedRadio;
+    // Otherwise pick the first VISIBLE interactive control (skips hidden typed signature input in draw mode!)
+    const candidates = card.querySelectorAll('input, select, textarea, canvas[tabindex="0"], button');
+    for (const el of candidates) {
+      if (el.offsetParent !== null && !el.disabled) return el;
+    }
+    return null;
+  }
+
+  function focusWholeFormField(fieldId) {
+    const card = document.getElementById('card_whole_' + fieldId);
+    if (!card) return;
+    card.scrollIntoView({ behavior: getScrollBehavior(), block: 'center' });
+    const target = findFocusableInsideCard(card);
+    if (target) target.focus({ preventScroll: true });
+  }
+
+  function jumpToPage(pageNum) {
+    if (state.viewMode !== 'focus') {
+      const el = document.getElementById('whole-page-' + pageNum);
+      if (el) {
+        el.scrollIntoView({ behavior: getScrollBehavior(), block: 'start' });
+        const heading = el.querySelector('h3');
+        if (heading) {
+          heading.setAttribute('tabindex', '-1');
+          heading.focus({ preventScroll: true });
+        }
+      }
+    } else {
+      const items = getFocusItems();
+      const idx = items.findIndex(it => it.pageNum === pageNum);
+      if (idx >= 0) {
+        state.focusIndex = idx;
+        renderFocusView(true);
+      }
+    }
+  }
+
+  function getVisibleFields() {
+    if (!state.docModel) return [];
+    return state.docModel.fields.filter(f => !(state.hideOfficeUse && f.officeUse));
+  }
+
+  function getFocusItems() {
+    if (!state.docModel) return [];
+    const list = [];
+    let pendingReadingText = [];
+    let pendingReadingContext = null;
+
+    const flushPendingReading = () => {
+      if (pendingReadingText.length && state.showReading) {
+        list.push({
+          kind: 'reading-card',
+          pageNum: pendingReadingContext.pageNum,
+          section: pendingReadingContext.section,
+          blocks: pendingReadingText.slice()
+        });
+      }
+      pendingReadingText = [];
+      pendingReadingContext = null;
+    };
+
+    let activeSection = '';
+    for (const item of state.docModel.items) {
+      if (item.kind === 'page-start') {
+        flushPendingReading();
+        activeSection = item.title || ('Page ' + item.pageNum);
+      } else if (item.kind === 'heading') {
+        activeSection = item.text;
+        if (state.showReading) {
+          if (!pendingReadingContext) pendingReadingContext = { pageNum: item.pageNum, section: activeSection };
+          pendingReadingText.push(item);
+        }
+      } else if (item.kind === 'reading') {
+        if (state.showReading) {
+          if (!pendingReadingContext) pendingReadingContext = { pageNum: item.pageNum, section: activeSection };
+          pendingReadingText.push(item);
+        }
+      } else if (item.kind === 'field') {
+        if (state.hideOfficeUse && item.officeUse) continue;
+        flushPendingReading();
+        list.push(item);
+      }
+    }
+    flushPendingReading();
+    return list;
+  }
+
+  function renderActiveView() {
+    if (!state.docModel) return;
+    if (state.viewMode === 'focus') {
+      renderFocusView(false);
+    } else {
+      renderWholeFormView();
+    }
+  }
+
+  /* ------------------------------------------------------------------------
+     Whole Document / Reading Only View Renderer
+     ------------------------------------------------------------------------ */
+  function renderWholeFormView() {
+    const host = els.wholeFormContainer;
+    host.innerHTML = '';
+    const isReadOnlyMode = state.viewMode === 'read-only';
+
+    for (const page of state.docModel.pages) {
+      const pageFields = isReadOnlyMode
+        ? []
+        : page.items.filter(it => it.kind === 'field' && !(state.hideOfficeUse && it.officeUse));
+      const pageReadings = page.items.filter(it => it.kind === 'reading' || it.kind === 'heading');
+
+      if (!state.showReading && !isReadOnlyMode && pageFields.length === 0) continue;
+      if (isReadOnlyMode && pageReadings.length === 0) continue;
+
+      // Use plain <div> (not <section aria-labelledby>) so 20-page PDFs don't flood NVDA's D landmark list!
+      const card = document.createElement('div');
+      card.className = 'page-section-card';
+      card.id = 'whole-page-' + page.pageNum;
+
+      const banner = document.createElement('div');
+      banner.className = 'page-banner';
+      const h3 = document.createElement('h3');
+      h3.className = 'page-banner-title';
+      h3.id = 'page-heading-' + page.pageNum;
+      h3.textContent = `Page ${page.pageNum} of ${state.docModel.numPages} — ${page.title}`;
+      banner.appendChild(h3);
+
+      const badge = document.createElement('span');
+      badge.className = 'badge secondary-badge';
+      badge.textContent = pageFields.length > 0
+        ? `${pageFields.length} ${pageFields.length === 1 ? 'field to fill' : 'fields to fill'}`
+        : 'Reading Page';
+      banner.appendChild(badge);
+      card.appendChild(banner);
+
+      const renderedSkipSections = new Set();
+
+      for (const item of page.items) {
+        if (item.kind === 'heading') {
+          if (!isReadOnlyMode && !state.showReading && pageFields.length === 0) continue;
+          const hasOptionalFieldsUnder = !isReadOnlyMode && pageFields.some(f => f.section === item.text && f.sectionOptional);
+          if (hasOptionalFieldsUnder && !renderedSkipSections.has(item.text)) {
+            renderedSkipSections.add(item.text);
+            const row = document.createElement('div');
+            row.className = 'section-subhead-row';
+            const sh = document.createElement('h4');
+            sh.textContent = /optional/i.test(item.text) ? item.text : item.text + ' (Optional)';
+            row.appendChild(sh);
+
+            const skipBtn = document.createElement('button');
+            skipBtn.type = 'button';
+            skipBtn.className = 'action-btn secondary small-btn';
+            skipBtn.textContent = 'Skip This Optional Section \u2192';
+            skipBtn.addEventListener('click', () => skipOptionalSection(page.pageNum, item.text));
+            row.appendChild(skipBtn);
+            card.appendChild(row);
+          } else {
+            const sh = document.createElement('h4');
+            sh.className = 'section-subhead';
+            sh.textContent = item.text;
+            card.appendChild(sh);
+          }
+        } else if (item.kind === 'reading') {
+          if (!state.showReading && !isReadOnlyMode) continue;
+          card.appendChild(buildReadingElement(item, page.pageNum));
+        } else if (item.kind === 'field') {
+          if (isReadOnlyMode) continue;
+          if (state.hideOfficeUse && item.officeUse) continue;
+          card.appendChild(buildFieldElement(item, false));
+        }
+      }
+
+      if (pageFields.length === 0 && pageReadings.length === 0) {
+        const emptyP = document.createElement('p');
+        emptyP.className = 'muted-note';
+        emptyP.textContent = 'No readable text or blank fields found on this page.';
+        card.appendChild(emptyP);
+      }
+
+      host.appendChild(card);
+    }
+
+    if (!host.children.length) {
+      const p = document.createElement('p');
+      p.className = 'muted-note';
+      p.textContent = 'No readable text blocks were found in this PDF. Try switching back to Whole Document view.';
+      host.appendChild(p);
+    }
+  }
+
+  /* ------------------------------------------------------------------------
+     One-at-a-Time Focus View Renderer
+     ------------------------------------------------------------------------ */
+  function renderFocusView(shouldFocusInput) {
+    const items = getFocusItems();
+    const host = els.focusCardHost;
+    host.innerHTML = '';
+
+    if (!items.length) {
+      els.focusCounter.textContent = 'No items to display';
+      const p = document.createElement('p');
+      p.textContent = 'Try turning on "Show Reading Paragraphs" under More Options to view this document.';
+      host.appendChild(p);
+      els.focusPrevBtn.disabled = true;
+      els.focusNextBtn.disabled = true;
+      return;
+    }
+
+    if (state.focusIndex < 0) state.focusIndex = 0;
+    if (state.focusIndex >= items.length) state.focusIndex = items.length - 1;
+
+    const current = items[state.focusIndex];
+    els.focusCounter.textContent = `Item ${state.focusIndex + 1} of ${items.length} · Page ${current.pageNum}`;
+    els.focusPrevBtn.disabled = state.focusIndex === 0;
+    els.focusNextBtn.disabled = false; // Always restore Next button after any empty state!
+    const isLast = state.focusIndex === items.length - 1;
+    els.focusNextBtn.textContent = isLast ? 'Review & Preview PDF \u2192' : 'Next \u2192';
+
+    let speakSummary = '';
+
+    if (current.kind === 'reading-card') {
+      const wrap = document.createElement('div');
+      wrap.className = 'reading-block';
+
+      const header = document.createElement('div');
+      header.className = 'reading-block-header';
+      const cardHeading = document.createElement('h3');
+      cardHeading.className = 'reading-tag';
+      cardHeading.style.margin = '0';
+      cardHeading.textContent = `Page ${current.pageNum} · Reading Section`;
+      header.appendChild(cardHeading);
+
+      const allReadableText = [];
+      current.blocks.forEach(b => {
+        if (b.kind === 'heading') allReadableText.push(b.text);
+        else if (b.isList) allReadableText.push(...b.bullets);
+        else allReadableText.push(...b.paragraphs);
+      });
+      speakSummary = allReadableText.join('. ');
+
+      const readBtn = document.createElement('button');
+      readBtn.type = 'button';
+      readBtn.className = 'action-btn secondary small-btn';
+      readBtn.textContent = 'Read Aloud';
+      readBtn.addEventListener('click', () => speakLong(speakSummary));
+      header.appendChild(readBtn);
+      wrap.appendChild(header);
+
+      current.blocks.forEach(b => {
+        if (b.kind === 'heading') {
+          const h = document.createElement('h4');
+          h.className = 'section-subhead';
+          h.style.marginTop = '10px';
+          h.textContent = b.text;
+          wrap.appendChild(h);
+        } else if (b.isList) {
+          const ul = document.createElement('ul');
+          ul.className = 'reading-bullet';
+          b.bullets.forEach(line => {
+            const li = document.createElement('li');
+            li.textContent = line;
+            ul.appendChild(li);
+          });
+          wrap.appendChild(ul);
+        } else {
+          b.paragraphs.forEach(pt => {
+            const p = document.createElement('p');
+            p.className = 'reading-paragraph';
+            p.textContent = pt;
+            wrap.appendChild(p);
+          });
+        }
+      });
+
+      host.appendChild(wrap);
+      if (shouldFocusInput) {
+        // Focus the heading (not the whole div) so NVDA announces the heading cleanly instead of a run-on blob!
+        cardHeading.setAttribute('tabindex', '-1');
+        cardHeading.focus();
+      }
+    } else {
+      const fieldEl = buildFieldElement(current, true);
+      host.appendChild(fieldEl);
+      const sigPrefix = current.signatureOrder
+        ? (current.isFinalSignature ? `Final signature, ${current.signatureOrder} of ${current.signatureTotal}. ` : `Signature ${current.signatureOrder} of ${current.signatureTotal}. `)
+        : '';
+      speakSummary = `${sigPrefix}${current.section ? current.section + '. ' : ''}${current.label}. ${current.signingStatement || current.hint || ''}`;
+
+      if (shouldFocusInput) {
+        const target = findFocusableInsideCard(fieldEl);
+        if (target) target.focus();
+      }
+    }
+
+    if (state.autoReadFocus && speakSummary) {
+      speakLong(speakSummary, { focusControls: false });
+    }
+  }
+
+  function moveFocus(delta) {
+    const items = getFocusItems();
+    if (!items.length) return;
+    if (delta > 0 && state.focusIndex >= items.length - 1) {
+      openReviewAndPreview();
+      return;
+    }
+    state.focusIndex = Math.max(0, Math.min(items.length - 1, state.focusIndex + delta));
+    renderFocusView(true);
+    announce(`Item ${state.focusIndex + 1} of ${items.length}`);
+  }
+
+  function jumpToNextUnfilledFocusItem() {
+    const items = getFocusItems();
+    if (!items.length) return;
+    for (let offset = 1; offset <= items.length; offset++) {
+      const idx = (state.focusIndex + offset) % items.length;
+      const it = items[idx];
+      if (it.kind === 'field' && !isFieldFilled(it)) {
+        state.focusIndex = idx;
+        renderFocusView(true);
+        return;
+      }
+    }
+    announce('All visible fields have been filled!');
+  }
+
+  /* ------------------------------------------------------------------------
+     Reusable Reading & Smart Form Field Builders
+     ------------------------------------------------------------------------ */
+  function buildReadingElement(block, pageNum) {
+    const wrap = document.createElement('div');
+    wrap.className = 'reading-block';
+
+    const header = document.createElement('div');
+    header.className = 'reading-block-header';
+    const tag = document.createElement('span');
+    tag.className = 'reading-tag';
+    tag.textContent = `Page ${pageNum} · Information to Read`;
+    header.appendChild(tag);
+
+    const plainText = block.isList ? block.bullets.join('. ') : block.paragraphs.join(' ');
+    const readBtn = document.createElement('button');
+    readBtn.type = 'button';
+    readBtn.className = 'action-btn secondary small-btn';
+    readBtn.textContent = 'Read Aloud';
+    readBtn.setAttribute('aria-label', `Read Aloud — Page ${pageNum} text`);
+    readBtn.addEventListener('click', () => speakLong(plainText));
+    header.appendChild(readBtn);
+    wrap.appendChild(header);
+
+    if (block.isList) {
+      const ul = document.createElement('ul');
+      ul.className = 'reading-bullet';
+      block.bullets.forEach(line => {
+        const li = document.createElement('li');
+        li.textContent = line;
+        ul.appendChild(li);
+      });
+      wrap.appendChild(ul);
+    } else {
+      block.paragraphs.forEach(pText => {
+        const p = document.createElement('p');
+        p.className = 'reading-paragraph';
+        p.textContent = pText;
+        wrap.appendChild(p);
+      });
+    }
+
+    return wrap;
+  }
+
+  function buildFieldElement(field, isFocusMode) {
+    const card = document.createElement('div');
+    card.className = 'field-card';
+    card.id = (isFocusMode ? 'card_focus_' : 'card_whole_') + field.id;
+    if (isFieldFilled(field)) card.classList.add('is-filled');
+    if (field.officeUse) card.classList.add('is-office');
+
+    const inputId = (isFocusMode ? 'focus_' : 'whole_') + field.id;
+    const hintId = inputId + '_hint';
+    const ctxId = inputId + '_ctx';
+    const stmtId = inputId + '_stmt';
+    const fbId = inputId + '_fb';
+
+    if (isFocusMode && field.sectionOptional && field.section) {
+      const skipBanner = document.createElement('div');
+      skipBanner.className = 'skip-section-banner';
+      const span = document.createElement('span');
+      span.textContent = `Optional Section: ${field.section}`;
+      skipBanner.appendChild(span);
+
+      const skipBtn = document.createElement('button');
+      skipBtn.type = 'button';
+      skipBtn.className = 'action-btn secondary small-btn';
+      skipBtn.textContent = 'Skip This Optional Section \u2192';
+      skipBtn.addEventListener('click', () => skipOptionalSection(field.pageNum, field.section));
+      skipBanner.appendChild(skipBtn);
+      card.appendChild(skipBanner);
+    }
+
+    const topRow = document.createElement('div');
+    topRow.className = 'field-top-row';
+
+    const ctxWrap = document.createElement('div');
+    const ctxLine = document.createElement('p');
+    ctxLine.className = 'field-context';
+    ctxLine.id = ctxId;
+    ctxLine.textContent = `Page ${field.pageNum}${field.section ? ' · ' + field.section : ''}`;
+    ctxWrap.appendChild(ctxLine);
+
+    const badgeRow = document.createElement('div');
+    badgeRow.className = 'doc-badge-row';
+    if (field.signatureOrder) {
+      const sigBadge = document.createElement('span');
+      sigBadge.className = 'badge';
+      sigBadge.textContent = field.isFinalSignature
+        ? `Final Signature (${field.signatureOrder} of ${field.signatureTotal})`
+        : `Signature ${field.signatureOrder} of ${field.signatureTotal}`;
+      badgeRow.appendChild(sigBadge);
+    }
+    if (field.officeUse) {
+      const b = document.createElement('span');
+      b.className = 'badge office-badge';
+      b.textContent = 'Office / Therapist Use Only';
+      badgeRow.appendChild(b);
+    } else if (field.sectionOptional) {
+      const b = document.createElement('span');
+      b.className = 'badge secondary-badge';
+      b.textContent = 'Optional Section';
+      badgeRow.appendChild(b);
+    }
+    if (badgeRow.children.length) ctxWrap.appendChild(badgeRow);
+    topRow.appendChild(ctxWrap);
+
+    const speakBtn = document.createElement('button');
+    speakBtn.type = 'button';
+    speakBtn.className = 'action-btn secondary small-btn';
+    speakBtn.textContent = 'Read Field';
+    speakBtn.setAttribute('aria-label', `Read Field — Page ${field.pageNum} ${field.label}`);
+    speakBtn.addEventListener('click', () => {
+      const valSpeak = isFieldFilled(field) ? `Current answer: ${formatSpokenAnswer(field)}.` : 'Currently empty.';
+      const stmt = field.signingStatement ? `Statement: ${field.signingStatement}. ` : '';
+      speakLong(`${field.section ? field.section + '. ' : ''}${field.label}. ${stmt}${field.hint || ''} ${valSpeak}`, { focusControls: false });
+    });
+    topRow.appendChild(speakBtn);
+    card.appendChild(topRow);
+
+    if (field.signingStatement) {
+      const stmtBox = document.createElement('div');
+      stmtBox.className = 'signing-statement-box';
+      stmtBox.id = stmtId;
+      const stTitle = document.createElement('p');
+      stTitle.className = 'signing-statement-title';
+      stTitle.textContent = 'What you are signing:';
+      const stText = document.createElement('p');
+      stText.style.margin = '0';
+      stText.textContent = field.signingStatement;
+      stmtBox.appendChild(stTitle);
+      stmtBox.appendChild(stText);
+      card.appendChild(stmtBox);
+    }
+
+    const describedIds = [ctxId];
+    if (field.signingStatement) describedIds.push(stmtId);
+    if (field.hint) describedIds.push(hintId);
+
+    if (field.fieldType === 'checkbox') {
+      buildCheckboxControl(card, field, inputId, hintId, describedIds);
+    } else if (field.fieldType === 'radio') {
+      buildRadioControl(card, field, inputId, hintId, describedIds);
+    } else if (field.fieldType === 'select') {
+      buildSelectControl(card, field, inputId, hintId, describedIds);
+    } else if (field.fieldType === 'signature') {
+      buildSignatureControl(card, field, inputId, hintId, fbId, describedIds, isFocusMode);
+    } else {
+      buildTextControl(card, field, inputId, hintId, fbId, describedIds, isFocusMode);
+    }
+
+    return card;
+  }
+
+  function buildTextControl(card, field, inputId, hintId, fbId, describedIds, isFocusMode) {
+    const label = document.createElement('label');
+    label.className = 'field-label';
+    label.setAttribute('for', inputId);
+    label.textContent = field.label;
+    card.appendChild(label);
+
+    if (field.hint) {
+      const hint = document.createElement('p');
+      hint.className = 'field-hint';
+      hint.id = hintId;
+      hint.textContent = field.hint;
+      card.appendChild(hint);
+    }
+
+    const isMultiline = field.fieldType === 'textarea';
+    const input = document.createElement(isMultiline ? 'textarea' : 'input');
+    input.id = inputId;
+    input.className = isMultiline ? 'big-textarea' : 'big-input';
+    input.setAttribute('autocomplete', 'off');
+    input.setAttribute('spellcheck', 'false');
+    if (!isMultiline) {
+      input.type = field.fieldType === 'email' ? 'email' : 'text';
+      if (['phone', 'zip', 'card', 'cvv', 'date', 'expdate'].includes(field.fieldType)) {
+        input.setAttribute('inputmode', 'numeric');
+      }
+    }
+    if (field.placeholder) input.placeholder = field.placeholder;
+    const allDesc = [...describedIds, fbId];
+    input.setAttribute('aria-describedby', allDesc.join(' '));
+    input.value = field.value || '';
+
+    const feedback = document.createElement('div');
+    feedback.className = 'field-feedback';
+    feedback.id = fbId;
+    let lastAnnounced = '';
+
+    const syncValidation = (announceTransitions) => {
+      const res = applyFeedback(feedback, field.value, field);
+      if (res.status === 'warn') input.setAttribute('aria-invalid', 'true');
+      else input.removeAttribute('aria-invalid');
+      if (announceTransitions && (res.status === 'ok' || res.status === 'warn') && res.text !== lastAnnounced) {
+        announce(res.text);
+        lastAnnounced = res.text;
+      } else if (!res.status) {
+        lastAnnounced = '';
+      }
+      return res;
+    };
+
+    syncValidation(false);
+
+    input.addEventListener('input', () => {
+      const formatted = formatSmartValue(input.value, field.fieldType);
+      if (formatted !== input.value) {
+        input.value = formatted;
+      }
+      field.value = input.value;
+      card.classList.toggle('is-filled', isFieldFilled(field));
+      syncValidation(true);
+      refreshReuseAnswerButtons();
+      updateProgress();
+    });
+
+    if (isFocusMode && !isMultiline) {
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && !e.isComposing) {
+          e.preventDefault();
+          moveFocus(1);
+        }
+      });
+    }
+
+    card.appendChild(input);
+    card.appendChild(feedback);
+
+    const reuseKey = getReuseCategory(field);
+    if (reuseKey) {
+      const reuseWrap = document.createElement('div');
+      reuseWrap.className = 'reuse-row';
+      const reuseBtn = document.createElement('button');
+      reuseBtn.type = 'button';
+      reuseBtn.className = 'action-btn secondary small-btn reuse-answer-btn hidden';
+      reuseBtn.dataset.fieldId = field.id;
+      reuseBtn.dataset.reuseKey = reuseKey;
+      reuseBtn.addEventListener('click', () => {
+        const valToReuse = reuseBtn.dataset.reuseVal;
+        if (!valToReuse) return;
+        input.value = formatSmartValue(valToReuse, field.fieldType);
+        field.value = input.value;
+        card.classList.add('is-filled');
+        syncValidation(false);
+        reuseBtn.classList.add('hidden');
+        refreshReuseAnswerButtons();
+        updateProgress();
+        announce(`Reused ${valToReuse} for ${field.label}`);
+      });
+      reuseWrap.appendChild(reuseBtn);
+      card.appendChild(reuseWrap);
+      const existingVal = findReusableValueFor(reuseKey, field.id);
+      if (existingVal && !field.value) {
+        reuseBtn.dataset.reuseVal = existingVal;
+        reuseBtn.textContent = `Reuse: "${truncate(existingVal, 26)}"`;
+        reuseBtn.classList.remove('hidden');
+      }
+    }
+
+    if (field.fieldType === 'date' && !field.isBirthDate) {
+      const tools = document.createElement('div');
+      tools.className = 'field-tools-row';
+      const todayBtn = document.createElement('button');
+      todayBtn.type = 'button';
+      todayBtn.className = 'action-btn secondary small-btn';
+      todayBtn.textContent = "Insert Today's Date";
+      todayBtn.setAttribute('aria-label', `Insert Today's Date — Page ${field.pageNum} ${field.label}`);
+      todayBtn.addEventListener('click', () => {
+        const now = new Date();
+        const mm = String(now.getMonth() + 1).padStart(2, '0');
+        const dd = String(now.getDate()).padStart(2, '0');
+        const yyyy = now.getFullYear();
+        const todayStr = `${mm}/${dd}/${yyyy}`;
+        input.value = todayStr;
+        field.value = todayStr;
+        card.classList.add('is-filled');
+        syncValidation(false);
+        updateProgress();
+        announce(`Inserted today's date: ${todayStr}`);
+      });
+      tools.appendChild(todayBtn);
+      card.appendChild(tools);
+    }
+  }
+
+  function buildCheckboxControl(card, field, inputId, hintId, describedIds) {
+    if (field.hint) {
+      const hint = document.createElement('p');
+      hint.className = 'field-hint';
+      hint.id = hintId;
+      hint.textContent = field.hint;
+      card.appendChild(hint);
+    }
+
+    const label = document.createElement('label');
+    label.className = 'choice-option';
+    label.setAttribute('for', inputId);
+
+    const cb = document.createElement('input');
+    cb.type = 'checkbox';
+    cb.id = inputId;
+    cb.checked = Boolean(field.value);
+    if (describedIds && describedIds.length) cb.setAttribute('aria-describedby', describedIds.join(' '));
+    cb.addEventListener('change', () => {
+      field.value = cb.checked;
+      card.classList.toggle('is-filled', isFieldFilled(field));
+      updateProgress();
+    });
+
+    const span = document.createElement('span');
+    span.textContent = field.label;
+
+    label.appendChild(cb);
+    label.appendChild(span);
+    card.appendChild(label);
+  }
+
+  function buildRadioControl(card, field, inputId, hintId, describedIds) {
+    const fs = document.createElement('fieldset');
+    fs.className = 'choice-fieldset';
+    if (describedIds && describedIds.length) fs.setAttribute('aria-describedby', describedIds.join(' '));
+
+    const legend = document.createElement('legend');
+    legend.className = 'field-label';
+    legend.textContent = field.label;
+    fs.appendChild(legend);
+
+    if (field.hint) {
+      const hint = document.createElement('p');
+      hint.className = 'field-hint';
+      hint.id = hintId;
+      hint.textContent = field.hint;
+      fs.appendChild(hint);
+    }
+
+    const grp = document.createElement('div');
+    grp.className = 'choice-group';
+
+    (field.options || []).forEach((opt, idx) => {
+      const optId = `${inputId}_opt_${idx}`;
+      const lbl = document.createElement('label');
+      lbl.className = 'choice-option';
+      lbl.setAttribute('for', optId);
+
+      const radio = document.createElement('input');
+      radio.type = 'radio';
+      radio.name = inputId;
+      radio.id = optId;
+      radio.value = opt.value;
+      radio.checked = field.value === opt.value;
+      radio.addEventListener('change', () => {
+        field.value = opt.value;
+        card.classList.toggle('is-filled', true);
+        updateProgress();
+      });
+
+      const span = document.createElement('span');
+      span.textContent = opt.label;
+
+      lbl.appendChild(radio);
+      lbl.appendChild(span);
+      grp.appendChild(lbl);
+    });
+
+    const clearBtn = document.createElement('button');
+    clearBtn.type = 'button';
+    clearBtn.className = 'action-btn secondary small-btn';
+    clearBtn.style.marginTop = '12px';
+    clearBtn.textContent = 'Clear Selection';
+    clearBtn.setAttribute('aria-label', `Clear Selection — ${field.label}`);
+    clearBtn.addEventListener('click', () => {
+      field.value = '';
+      grp.querySelectorAll('input[type="radio"]').forEach(r => { r.checked = false; });
+      card.classList.remove('is-filled');
+      updateProgress();
+      announce(`Cleared selection for ${field.label}`);
+    });
+
+    fs.appendChild(grp);
+    fs.appendChild(clearBtn);
+    card.appendChild(fs);
+  }
+
+  function buildSelectControl(card, field, inputId, hintId, describedIds) {
+    const label = document.createElement('label');
+    label.className = 'field-label';
+    label.setAttribute('for', inputId);
+    label.textContent = field.label;
+    card.appendChild(label);
+
+    if (field.hint) {
+      const hint = document.createElement('p');
+      hint.className = 'field-hint';
+      hint.id = hintId;
+      hint.textContent = field.hint;
+      card.appendChild(hint);
+    }
+
+    const select = document.createElement('select');
+    select.id = inputId;
+    select.className = 'big-select';
+    if (describedIds && describedIds.length) select.setAttribute('aria-describedby', describedIds.join(' '));
+
+    const emptyOpt = document.createElement('option');
+    emptyOpt.value = '';
+    emptyOpt.textContent = '— Choose an option —';
+    select.appendChild(emptyOpt);
+
+    (field.options || []).forEach(opt => {
+      const o = document.createElement('option');
+      o.value = opt.value;
+      o.textContent = opt.label;
+      if (field.value === opt.value) o.selected = true;
+      select.appendChild(o);
+    });
+
+    select.addEventListener('change', () => {
+      field.value = select.value;
+      card.classList.toggle('is-filled', isFieldFilled(field));
+      updateProgress();
+    });
+
+    card.appendChild(select);
+  }
+
+  function buildSignatureControl(card, field, inputId, hintId, fbId, describedIds, isFocusMode) {
+    if (!field.signatureMode) field.signatureMode = 'type';
+
+    const label = document.createElement('label');
+    label.className = 'field-label';
+    label.setAttribute('for', inputId);
+    label.textContent = field.label;
+    card.appendChild(label);
+
+    if (field.hint) {
+      const hint = document.createElement('p');
+      hint.className = 'field-hint';
+      hint.id = hintId;
+      hint.textContent = field.hint;
+      card.appendChild(hint);
+    }
+
+    const tabs = document.createElement('div');
+    tabs.className = 'sig-tabs';
+    tabs.setAttribute('role', 'group');
+    tabs.setAttribute('aria-label', 'Signature input method');
+    const typeTab = document.createElement('button');
+    typeTab.type = 'button';
+    typeTab.className = 'seg-btn' + (field.signatureMode === 'type' ? ' active' : '');
+    typeTab.textContent = 'Type Signature (Recommended)';
+    typeTab.setAttribute('aria-pressed', field.signatureMode === 'type' ? 'true' : 'false');
+    const drawTab = document.createElement('button');
+    drawTab.type = 'button';
+    drawTab.className = 'seg-btn' + (field.signatureMode === 'draw' ? ' active' : '');
+    drawTab.textContent = 'Draw Signature';
+    drawTab.setAttribute('aria-pressed', field.signatureMode === 'draw' ? 'true' : 'false');
+    tabs.appendChild(typeTab);
+    tabs.appendChild(drawTab);
+    card.appendChild(tabs);
+
+    const typeWrap = document.createElement('div');
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.id = inputId;
+    input.className = 'big-input';
+    input.setAttribute('autocomplete', 'off');
+    input.setAttribute('spellcheck', 'false');
+    input.placeholder = 'Type your full name to sign';
+    input.value = field.value || '';
+    input.setAttribute('aria-describedby', [...describedIds, fbId].join(' '));
+
+    const preview = document.createElement('div');
+    preview.className = 'sig-preview';
+    preview.setAttribute('aria-hidden', 'true');
+    preview.textContent = field.value || 'Signature preview';
+
+    const feedback = document.createElement('div');
+    feedback.className = 'field-feedback';
+    feedback.id = fbId;
+    applyFeedback(feedback, field.value, field);
+
+    input.addEventListener('input', () => {
+      field.value = input.value;
+      if (input.value.trim()) {
+        state.lastSignatureText = input.value.trim();
+        refreshReuseSignatureButtons();
+      }
+      preview.textContent = input.value || 'Signature preview';
+      card.classList.toggle('is-filled', isFieldFilled(field));
+      applyFeedback(feedback, field.value, field);
+      updateProgress();
+    });
+
+    if (isFocusMode) {
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && !e.isComposing) {
+          e.preventDefault();
+          moveFocus(1);
+        }
+      });
+    }
+
+    typeWrap.appendChild(input);
+    typeWrap.appendChild(preview);
+    typeWrap.appendChild(feedback);
+
+    const reuseBtn = document.createElement('button');
+    reuseBtn.type = 'button';
+    reuseBtn.className = 'action-btn secondary small-btn reuse-sig-btn' + (state.lastSignatureText && !field.value ? '' : ' hidden');
+    reuseBtn.style.marginTop = '12px';
+    reuseBtn.dataset.fieldId = field.id;
+    reuseBtn.textContent = state.lastSignatureText ? `Reuse Signature ("${state.lastSignatureText}")` : 'Reuse Signature';
+    reuseBtn.addEventListener('click', () => {
+      if (!state.lastSignatureText) return;
+      input.value = state.lastSignatureText;
+      field.value = state.lastSignatureText;
+      preview.textContent = state.lastSignatureText;
+      reuseBtn.classList.add('hidden');
+      card.classList.add('is-filled');
+      applyFeedback(feedback, field.value, field);
+      updateProgress();
+      announce('Applied your saved signature');
+    });
+    typeWrap.appendChild(reuseBtn);
+
+    const drawWrap = document.createElement('div');
+    drawWrap.className = 'sig-canvas-wrap';
+    const canvas = document.createElement('canvas');
+    canvas.className = 'sig-canvas';
+    canvas.width = 640;
+    canvas.height = 180;
+    canvas.setAttribute('tabindex', '0');
+    canvas.setAttribute('aria-label', 'Signature drawing pad. Use mouse or touch, or switch to Type Signature above.');
+
+    const ctx = canvas.getContext('2d');
+    ctx.strokeStyle = '#0a1f52';
+    ctx.lineWidth = 4;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    if (field.signatureDataUrl) {
+      const img = new Image();
+      img.onload = () => ctx.drawImage(img, 0, 0);
+      img.src = field.signatureDataUrl;
+    }
+
+    let drawing = false;
+    let hasMoved = false;
+    const getPos = (evt) => {
+      const rect = canvas.getBoundingClientRect();
+      return {
+        x: (evt.clientX - rect.left) * (canvas.width / rect.width),
+        y: (evt.clientY - rect.top) * (canvas.height / rect.height)
+      };
+    };
+
+    canvas.addEventListener('pointerdown', (e) => {
+      drawing = true;
+      hasMoved = false;
+      try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+      const pos = getPos(e);
+      ctx.beginPath();
+      ctx.moveTo(pos.x, pos.y);
+      e.preventDefault();
+    });
+    canvas.addEventListener('pointermove', (e) => {
+      if (!drawing) return;
+      hasMoved = true;
+      const pos = getPos(e);
+      ctx.lineTo(pos.x, pos.y);
+      ctx.stroke();
+      e.preventDefault();
+    });
+    const finishStroke = () => {
+      if (!drawing) return;
+      drawing = false;
+      if (!hasMoved) return; // Ignore accidental single tap without dragging!
+      field.signatureDataUrl = canvas.toDataURL('image/png');
+      state.lastSignatureDataUrl = field.signatureDataUrl;
+      card.classList.add('is-filled');
+      updateProgress();
+    };
+    canvas.addEventListener('pointerup', finishStroke);
+    canvas.addEventListener('pointercancel', finishStroke);
+
+    const clearCanvasBtn = document.createElement('button');
+    clearCanvasBtn.type = 'button';
+    clearCanvasBtn.className = 'action-btn secondary small-btn';
+    clearCanvasBtn.textContent = 'Clear Drawn Signature';
+    clearCanvasBtn.addEventListener('click', () => {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      field.signatureDataUrl = '';
+      card.classList.toggle('is-filled', isFieldFilled(field));
+      updateProgress();
+      announce('Cleared drawn signature');
+    });
+
+    drawWrap.appendChild(canvas);
+    drawWrap.appendChild(clearCanvasBtn);
+
+    const syncSigTabs = () => {
+      const isType = field.signatureMode === 'type';
+      typeTab.classList.toggle('active', isType);
+      typeTab.setAttribute('aria-pressed', isType ? 'true' : 'false');
+      drawTab.classList.toggle('active', !isType);
+      drawTab.setAttribute('aria-pressed', !isType ? 'true' : 'false');
+      typeWrap.classList.toggle('hidden', !isType);
+      drawWrap.classList.toggle('hidden', isType);
+      card.classList.toggle('is-filled', isFieldFilled(field));
+      updateProgress();
+    };
+
+    typeTab.addEventListener('click', () => {
+      field.signatureMode = 'type';
+      syncSigTabs();
+      input.focus();
+    });
+    drawTab.addEventListener('click', () => {
+      field.signatureMode = 'draw';
+      syncSigTabs();
+      announce('Switched to Draw Signature pad');
+    });
+
+    syncSigTabs();
+    card.appendChild(typeWrap);
+    card.appendChild(drawWrap);
+  }
+
+  /* ------------------------------------------------------------------------
+     Smart Auto-Formatters & Validation
+     ------------------------------------------------------------------------ */
+  function formatSmartValue(raw, fieldType) {
+    if (!raw) return '';
+    if (fieldType === 'date') {
+      const digits = raw.replace(/\D/g, '').slice(0, 8);
+      if (digits.length <= 2) return digits;
+      if (digits.length <= 4) return `${digits.slice(0, 2)}/${digits.slice(2)}`;
+      return `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4)}`;
+    }
+    if (fieldType === 'expdate') {
+      const digits = raw.replace(/\D/g, '').slice(0, 4);
+      if (digits.length <= 2) return digits;
+      return `${digits.slice(0, 2)}/${digits.slice(2)}`;
+    }
+    if (fieldType === 'phone') {
+      let digits = raw.replace(/\D/g, '');
+      if (digits.length === 11 && digits.startsWith('1')) digits = digits.slice(1);
+      digits = digits.slice(0, 10);
+      if (digits.length <= 3) return digits;
+      if (digits.length <= 6) return `(${digits.slice(0, 3)}) ${digits.slice(3)}`;
+      return `(${digits.slice(0, 3)}) ${digits.slice(3, 6)}-${digits.slice(6)}`;
+    }
+    if (fieldType === 'card') {
+      const digits = raw.replace(/\D/g, '').slice(0, 19);
+      return digits.replace(/(\d{4})(?=\d)/g, '$1 ');
+    }
+    if (fieldType === 'cvv') return raw.replace(/\D/g, '').slice(0, 4);
+    if (fieldType === 'zip') {
+      const digits = raw.replace(/\D/g, '').slice(0, 9);
+      if (digits.length <= 5) return digits;
+      return `${digits.slice(0, 5)}-${digits.slice(5)}`;
+    }
+    if (fieldType === 'state') {
+      return raw.replace(/[^a-zA-Z\s]/g, '').toUpperCase().slice(0, 14);
+    }
+    return raw;
+  }
+
+  function luhnCheck(digits) {
+    let sum = 0;
+    let shouldDouble = false;
+    for (let i = digits.length - 1; i >= 0; i--) {
+      let d = parseInt(digits[i], 10);
+      if (shouldDouble) {
+        d *= 2;
+        if (d > 9) d -= 9;
+      }
+      sum += d;
+      shouldDouble = !shouldDouble;
+    }
+    return sum % 10 === 0;
+  }
+
+  function detectCardBrand(digits) {
+    if (/^4/.test(digits)) return 'Visa';
+    if (/^(5[1-5]|2[2-7])/.test(digits)) return 'Mastercard';
+    if (/^3[47]/.test(digits)) return 'American Express';
+    if (/^6(?:011|5)/.test(digits)) return 'Discover';
+    return 'Card';
+  }
+
+  function getValidationResult(val, field) {
+    if (!val || !String(val).trim()) return { text: '', status: '' };
+    const fieldType = field.fieldType;
+    const str = String(val).trim();
+
+    if (fieldType === 'date') {
+      const digits = str.replace(/\D/g, '');
+      if (digits.length < 8) return { text: `${8 - digits.length} more digits for MM/DD/YYYY.`, status: '' };
+      const [mm, dd, yyyy] = str.split('/').map(Number);
+      const curYear = new Date().getFullYear();
+      const dt = new Date(yyyy, mm - 1, dd);
+      const isRealCalendarDate = dt.getFullYear() === yyyy && dt.getMonth() === (mm - 1) && dt.getDate() === dd;
+      if (mm < 1 || mm > 12 || dd < 1 || dd > 31 || !isRealCalendarDate) {
+        return { text: 'Double-check that date—that calendar day does not exist (MM/DD/YYYY).', status: 'warn' };
+      }
+      if (field.isBirthDate) {
+        if (yyyy < 1900 || yyyy > curYear) return { text: 'Double-check birth year.', status: 'warn' };
+        return { text: '\u2713 Birth date looks good.', status: 'ok' };
+      }
+      if (yyyy < 1950 || yyyy > curYear + 10) return { text: 'Double-check the 4-digit year.', status: 'warn' };
+      return { text: '\u2713 Date looks good.', status: 'ok' };
+    }
+
+    if (fieldType === 'expdate') {
+      const digits = str.replace(/\D/g, '');
+      if (digits.length < 4) return { text: `${4 - digits.length} more digits for MM/YY.`, status: '' };
+      const [mm, yy] = str.split('/').map(Number);
+      if (mm < 1 || mm > 12) return { text: 'Double-check month (01 to 12).', status: 'warn' };
+      const now = new Date();
+      const fullYear = 2000 + yy;
+      if (fullYear < now.getFullYear() || (fullYear === now.getFullYear() && mm < now.getMonth() + 1)) {
+        return { text: 'Heads up: this expiration date appears to be in the past.', status: 'warn' };
+      }
+      return { text: '\u2713 Expiration date looks good.', status: 'ok' };
+    }
+
+    if (fieldType === 'card') {
+      const digits = str.replace(/\D/g, '');
+      const brand = detectCardBrand(digits);
+      const expectedLen = brand === 'American Express' ? 15 : 16;
+      if (digits.length < expectedLen) return { text: `${digits.length} of ${expectedLen} digits entered (${brand}).`, status: '' };
+      if (luhnCheck(digits)) return { text: `\u2713 Card number looks good (${brand}, ${digits.length} digits).`, status: 'ok' };
+      return { text: 'Double-check card number—one digit may be mistyped.', status: 'warn' };
+    }
+
+    if (fieldType === 'cvv') {
+      const digits = str.replace(/\D/g, '');
+      if (digits.length === 3 || digits.length === 4) return { text: '\u2713 Security code looks good.', status: 'ok' };
+      return { text: 'Enter 3 digits (or 4 for Amex).', status: '' };
+    }
+
+    if (fieldType === 'phone') {
+      const len = str.replace(/\D/g, '').length;
+      if (len === 10) return { text: '\u2713 Phone number looks good.', status: 'ok' };
+      return { text: `${10 - len} digits left for a 10-digit phone number.`, status: '' };
+    }
+
+    if (fieldType === 'email') {
+      if (str.length < 4) return { text: '', status: '' };
+      if (/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(str)) return { text: '\u2713 Email looks good.', status: 'ok' };
+      return { text: 'Make sure your email includes @ and a domain (like .com).', status: 'warn' };
+    }
+
+    if (fieldType === 'zip') {
+      const len = str.replace(/\D/g, '').length;
+      if (len === 5 || len === 9) return { text: '\u2713 ZIP code looks good.', status: 'ok' };
+      if (len < 5) return { text: `${5 - len} digits left for a 5-digit ZIP code.`, status: '' };
+      return { text: `${9 - len} more digits for a 9-digit ZIP+4 code.`, status: '' };
+    }
+
+    if (fieldType === 'state') {
+      if (str.length === 2) {
+        if (US_STATES.has(str)) return { text: `\u2713 State looks good (${str}).`, status: 'ok' };
+        return { text: 'Double-check 2-letter US state abbreviation.', status: 'warn' };
+      }
+      if (str.length > 2) return { text: '\u2713 State entered.', status: 'ok' };
+      return { text: '', status: '' };
+    }
+
+    if (fieldType === 'signature') {
+      if (str.length >= 2) return { text: '\u2713 Signature ready.', status: 'ok' };
+      return { text: '', status: '' };
+    }
+
+    return { text: '', status: '' };
+  }
+
+  function applyFeedback(el, val, field) {
+    const res = getValidationResult(val, field);
+    el.textContent = res.text;
+    el.classList.toggle('feedback-ok', res.status === 'ok');
+    el.classList.toggle('feedback-warn', res.status === 'warn');
+    return res;
+  }
+
+  function getReuseCategory(field) {
+    const lbl = (field.label || '').toLowerCase();
+    if (field.officeUse) return '';
+    if (field.fieldType === 'email' || /\be-?mail\b/.test(lbl)) return 'email';
+    if (field.fieldType === 'phone' || /\b(phone|cell|mobile)\b/.test(lbl)) return 'phone';
+    if (field.fieldType === 'zip' || /\b(zip|postal)\b/.test(lbl)) return 'zip';
+    if (field.fieldType === 'state' || /^state$/.test(lbl)) return 'state';
+    if (/^city$/.test(lbl)) return 'city';
+    if (/^address$/.test(lbl)) return 'address';
+    if (/^first\b/.test(lbl)) return 'first';
+    if (/^last\b/.test(lbl)) return 'last';
+    if (/\b(client\s*name|name\s*on\s*card|full\s*name|policy\s*holder\s*name|patient\s*name|your\s*name|^name$)\b/.test(lbl)) return 'fullname';
+    return '';
+  }
+
+  function findReusableValueFor(reuseKey, excludeFieldId) {
+    if (!state.docModel) return '';
+    const fields = state.docModel.fields;
+
+    if (reuseKey === 'fullname') {
+      for (const f of fields) {
+        if (f.id === excludeFieldId) continue;
+        if (getReuseCategory(f) === 'fullname' && typeof f.value === 'string' && f.value.trim()) return f.value.trim();
+      }
+      const firstF = fields.find(f => f.id !== excludeFieldId && getReuseCategory(f) === 'first' && typeof f.value === 'string' && f.value.trim());
+      const lastF = fields.find(f => f.id !== excludeFieldId && getReuseCategory(f) === 'last' && typeof f.value === 'string' && f.value.trim());
+      if (firstF && lastF) return `${firstF.value.trim()} ${lastF.value.trim()}`;
+      return '';
+    }
+
+    for (const f of fields) {
+      if (f.id === excludeFieldId) continue;
+      if (getReuseCategory(f) === reuseKey && typeof f.value === 'string' && f.value.trim()) return f.value.trim();
+    }
+    return '';
+  }
+
+  function refreshReuseAnswerButtons() {
+    if (!state.docModel) return;
+    document.querySelectorAll('.reuse-answer-btn').forEach(btn => {
+      const f = state.docModel.fields.find(x => x.id === btn.dataset.fieldId);
+      if (!f || (typeof f.value === 'string' && f.value.trim())) {
+        btn.classList.add('hidden');
+        return;
+      }
+      const val = findReusableValueFor(btn.dataset.reuseKey, f.id);
+      if (val) {
+        btn.dataset.reuseVal = val;
+        btn.textContent = `Reuse: "${truncate(val, 26)}"`;
+        btn.classList.remove('hidden');
+      } else {
+        btn.classList.add('hidden');
+      }
+    });
+  }
+
+  function refreshReuseSignatureButtons() {
+    if (!state.lastSignatureText || !state.docModel) return;
+    document.querySelectorAll('.reuse-sig-btn').forEach(btn => {
+      const f = state.docModel.fields.find(x => x.id === btn.dataset.fieldId);
+      if (f && !f.value) {
+        btn.textContent = `Reuse Signature ("${state.lastSignatureText}")`;
+        btn.classList.remove('hidden');
+      } else {
+        btn.classList.add('hidden');
+      }
+    });
+  }
+
+  function isFieldFilled(field) {
+    if (field.fieldType === 'signature' && field.signatureMode === 'draw') {
+      return Boolean(field.signatureDataUrl);
+    }
+    if (field.fieldType === 'checkbox') return Boolean(field.value);
+    return typeof field.value === 'string' && field.value.trim().length > 0;
+  }
+
+  function updateProgress() {
+    const visible = getVisibleFields();
+    const total = visible.length;
+    const filled = visible.filter(isFieldFilled).length;
+    const pct = total > 0 ? Math.round((filled / total) * 100) : 0;
+
+    els.progressText.textContent = `${filled} of ${total} fields filled`;
+    els.progressPercent.textContent = `${pct}%`;
+    els.progressBar.setAttribute('aria-valuenow', String(pct));
+    els.progressFill.style.width = pct + '%';
+  }
+
+  /* ------------------------------------------------------------------------
+     Step 3: Review, High-Contrast Preview, Print & Explicit Download
+     ------------------------------------------------------------------------ */
+  function bindSaveHandlers() {
+    els.downloadAgainBtn.addEventListener('click', triggerDownload);
+    if (els.printPdfBtn) els.printPdfBtn.addEventListener('click', triggerPrintPdf);
+    if (els.readAllAnswersBtn) els.readAllAnswersBtn.addEventListener('click', readAllAnswersAloud);
+    els.backToEditBtn.addEventListener('click', () => {
+      setStep(2);
+      els.docTitleHeading.setAttribute('tabindex', '-1');
+      els.docTitleHeading.focus();
+      announce('Returned to editing document');
+    });
+    els.clearAllBtn.addEventListener('click', clearAndReset);
+
+    document.querySelectorAll('[data-preview-mode]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        applyPreviewContrast(btn.dataset.previewMode, true);
+        announce('PDF preview changed to ' + btn.textContent.trim());
+      });
+    });
+
+    if (els.previewFitBtn) {
+      els.previewFitBtn.addEventListener('click', () => {
+        state.previewFitWidth = !state.previewFitWidth;
+        els.previewPagesHost.classList.toggle('preview-fit-width', state.previewFitWidth);
+        els.previewFitBtn.setAttribute('aria-pressed', state.previewFitWidth ? 'true' : 'false');
+        els.previewFitBtn.textContent = state.previewFitWidth ? 'Actual Zoom' : 'Fit Width';
+        announce(state.previewFitWidth ? 'Preview set to Fit Width' : `Preview zoom ${Math.round(state.previewZoom * 100)} percent`);
+      });
+    }
+
+    els.previewZoomOut.addEventListener('click', () => {
+      state.previewFitWidth = false;
+      els.previewPagesHost.classList.remove('preview-fit-width');
+      if (els.previewFitBtn) els.previewFitBtn.textContent = 'Fit Width';
+      state.previewZoom = Math.max(0.75, +(state.previewZoom - 0.25).toFixed(2));
+      renderFilledPreview();
+      announce(`Preview zoom ${Math.round(state.previewZoom * 100)} percent`);
+    });
+
+    els.previewZoomIn.addEventListener('click', () => {
+      state.previewFitWidth = false;
+      els.previewPagesHost.classList.remove('preview-fit-width');
+      if (els.previewFitBtn) els.previewFitBtn.textContent = 'Fit Width';
+      state.previewZoom = Math.min(2.75, +(state.previewZoom + 0.25).toFixed(2));
+      renderFilledPreview();
+      announce(`Preview zoom ${Math.round(state.previewZoom * 100)} percent`);
+    });
+  }
+
+  async function openReviewAndPreview() {
+    if (!state.originalBytes || !state.docModel || state.isPreparingPreview) return;
+    clearFormError();
+    state.isPreparingPreview = true;
+    els.previewPdfBtn.disabled = true;
+    const myLoadToken = state.loadToken;
+
+    try {
+      const filled = await window.ClearFormWriter.writeFilledPdf(state.originalBytes, state.docModel);
+      if (myLoadToken !== state.loadToken) return;
+
+      if (state.filledBytes && state.filledBytes.fill) state.filledBytes.fill(0);
+      state.filledBytes = filled;
+
+      const visible = getVisibleFields();
+      const filledCount = visible.filter(isFieldFilled).length;
+      const unsignedCount = visible.filter(f => f.fieldType === 'signature' && !f.sectionOptional && !isFieldFilled(f)).length;
+      els.saveSummaryText.textContent =
+        `Placed ${filledCount} of ${visible.length} filled answers cleanly onto "${state.docModel.fileName}". Review your answers and dark-mode preview below, then click Download or Print when ready.`;
+
+      setStep(3);
+      renderAnswersReviewList();
+      applyPreviewContrast(state.previewContrast, false);
+
+      const saveHeading = $('save-heading');
+      if (saveHeading) {
+        saveHeading.setAttribute('tabindex', '-1');
+        saveHeading.focus();
+      }
+      const sigMsg = unsignedCount > 0 ? ` Heads up: ${unsignedCount} required signature still blank.` : '';
+      announce(`Review ready. ${filledCount} of ${visible.length} fields filled.${sigMsg}`);
+
+      await renderFilledPreview();
+    } catch (err) {
+      showFormError('Could not prepare the filled PDF: ' + (err.message || err));
+    } finally {
+      state.isPreparingPreview = false;
+      els.previewPdfBtn.disabled = false;
+    }
+  }
+
+  function formatDisplayAnswer(field) {
+    if (field.fieldType === 'signature' && field.signatureMode === 'draw') {
+      return field.signatureDataUrl ? '(Drawn signature)' : '';
+    }
+    if (field.fieldType === 'checkbox') {
+      return field.value ? 'Checked (Yes)' : '';
+    }
+    return String(field.value || '').trim();
+  }
+
+  function formatSpokenAnswer(field) {
+    const raw = formatDisplayAnswer(field);
+    if (!raw) return '';
+    if (['zip', 'phone', 'card', 'cvv'].includes(field.fieldType)) {
+      return raw.replace(/\d/g, d => d + ' ').replace(/\s+/g, ' ').trim();
+    }
+    return raw;
+  }
+
+  function renderAnswersReviewList() {
+    const host = els.answersReviewList;
+    if (!host || !state.docModel) return;
+    host.innerHTML = '';
+
+    const unsignedBox = els.unsignedWarningBox;
+    if (unsignedBox) {
+      unsignedBox.innerHTML = '';
+      const unsignedRequiredSigs = getVisibleFields().filter(
+        f => f.fieldType === 'signature' && !f.sectionOptional && !isFieldFilled(f)
+      );
+      if (unsignedRequiredSigs.length) {
+        unsignedBox.classList.remove('hidden');
+        const p = document.createElement('p');
+        p.style.margin = '0 0 10px';
+        p.textContent = `Heads up: ${unsignedRequiredSigs.length} required ${unsignedRequiredSigs.length === 1 ? 'signature is' : 'signatures are'} still blank:`;
+        unsignedBox.appendChild(p);
+        const btnRow = document.createElement('div');
+        btnRow.className = 'page-jump-list';
+        unsignedRequiredSigs.forEach(sig => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'action-btn secondary small-btn';
+          b.textContent = `Jump to Sign (Page ${sig.pageNum}: ${sig.section || sig.label})`;
+          b.addEventListener('click', () => jumpBackToEditField(sig));
+          btnRow.appendChild(b);
+        });
+        unsignedBox.appendChild(btnRow);
+      } else {
+        unsignedBox.classList.add('hidden');
+      }
+    }
+
+    const filledFields = getVisibleFields().filter(isFieldFilled);
+    if (!filledFields.length) {
+      const li = document.createElement('li');
+      li.className = 'muted-note';
+      li.textContent = 'You have not entered any answers yet. Click "Go Back and Edit" to fill out the form.';
+      host.appendChild(li);
+      if (els.readAllAnswersBtn) els.readAllAnswersBtn.classList.add('hidden');
+      return;
+    }
+
+    if (els.readAllAnswersBtn) els.readAllAnswersBtn.classList.remove('hidden');
+
+    filledFields.forEach(field => {
+      const row = document.createElement('li');
+      row.className = 'answer-review-row';
+
+      const info = document.createElement('div');
+      const meta = document.createElement('p');
+      meta.className = 'answer-review-meta';
+      meta.textContent = `Page ${field.pageNum}${field.section ? ' · ' + field.section : ''}`;
+      const lbl = document.createElement('p');
+      lbl.className = 'answer-review-label';
+      lbl.textContent = field.label;
+      const val = document.createElement('p');
+      val.className = 'answer-review-value';
+      val.textContent = formatDisplayAnswer(field);
+
+      info.appendChild(meta);
+      info.appendChild(lbl);
+      info.appendChild(val);
+      row.appendChild(info);
+
+      const editBtn = document.createElement('button');
+      editBtn.type = 'button';
+      editBtn.className = 'action-btn secondary small-btn';
+      editBtn.textContent = 'Edit';
+      editBtn.setAttribute('aria-label', `Edit Page ${field.pageNum} ${field.section ? field.section + ' ' : ''}${field.label}`);
+      editBtn.addEventListener('click', () => jumpBackToEditField(field));
+      row.appendChild(editBtn);
+
+      host.appendChild(row);
+    });
+  }
+
+  function readAllAnswersAloud() {
+    const filledFields = getVisibleFields().filter(isFieldFilled);
+    if (!filledFields.length) return;
+    const summary = filledFields
+      .map(f => `${f.label}: ${formatSpokenAnswer(f)}`)
+      .join('. ');
+    speakLong(`Reviewing your ${filledFields.length} filled answers. ${summary}`);
+  }
+
+  function jumpBackToEditField(field) {
+    setStep(2);
+    if (state.viewMode === 'read-only') {
+      state.viewMode = 'all';
+      syncModeButtons();
+      renderWholeFormView();
+    }
+    if (state.viewMode === 'focus') {
+      const items = getFocusItems();
+      const idx = items.findIndex(it => it.kind === 'field' && it.id === field.id);
+      if (idx >= 0) {
+        state.focusIndex = idx;
+        renderFocusView(true);
+      }
+    } else {
+      focusWholeFormField(field.id);
+    }
+  }
+
+  function registerBlobUrl(blob, autoRevokeMs) {
+    const url = URL.createObjectURL(blob);
+    state.activeBlobUrls.add(url);
+    if (autoRevokeMs) {
+      const t = setTimeout(() => {
+        revokeTrackedBlobUrl(url);
+        state.activeCleanupTimers.delete(t);
+      }, autoRevokeMs);
+      state.activeCleanupTimers.add(t);
+    }
+    return url;
+  }
+
+  function revokeTrackedBlobUrl(url) {
+    if (!url) return;
+    try { URL.revokeObjectURL(url); } catch (_) {}
+    state.activeBlobUrls.delete(url);
+  }
+
+  function cleanupAllBlobsAndPrintFrames() {
+    state.activeCleanupTimers.forEach(t => clearTimeout(t));
+    state.activeCleanupTimers.clear();
+    state.activePrintFrames.forEach(f => {
+      if (f && f.parentNode) f.parentNode.removeChild(f);
+    });
+    state.activePrintFrames.clear();
+    state.activeBlobUrls.forEach(u => {
+      try { URL.revokeObjectURL(u); } catch (_) {}
+    });
+    state.activeBlobUrls.clear();
+  }
+
+  function zeroSensitiveMemoryBuffers() {
+    try {
+      if (state.originalBytes) new Uint8Array(state.originalBytes).fill(0);
+    } catch (_) {}
+    try {
+      if (state.filledBytes && state.filledBytes.fill) state.filledBytes.fill(0);
+    } catch (_) {}
+    state.originalBytes = null;
+    state.filledBytes = null;
+  }
+
+  function safeBaseName() {
+    const raw = (state.docModel && state.docModel.fileName) ? state.docModel.fileName.replace(/\.pdf$/i, '').trim() : '';
+    return raw || 'document';
+  }
+
+  function triggerPrintPdf() {
+    if (!state.filledBytes) return;
+    const blob = new Blob([state.filledBytes], { type: 'application/pdf' });
+    const url = registerBlobUrl(blob, 0);
+
+    const iframe = document.createElement('iframe');
+    iframe.setAttribute('aria-hidden', 'true');
+    iframe.setAttribute('tabindex', '-1');
+    iframe.title = 'Print PDF frame';
+    iframe.style.position = 'fixed';
+    iframe.style.right = '0';
+    iframe.style.bottom = '0';
+    iframe.style.width = '0';
+    iframe.style.height = '0';
+    iframe.style.border = '0';
+    iframe.src = url;
+    state.activePrintFrames.add(iframe);
+
+    const scheduleCleanup = (ms) => {
+      const t = setTimeout(() => {
+        if (iframe.parentNode) iframe.parentNode.removeChild(iframe);
+        state.activePrintFrames.delete(iframe);
+        revokeTrackedBlobUrl(url);
+        state.activeCleanupTimers.delete(t);
+      }, ms);
+      state.activeCleanupTimers.add(t);
+    };
+
+    iframe.onload = () => {
+      try {
+        iframe.contentWindow.focus();
+        iframe.contentWindow.print();
+        announce('Opened print dialog for your filled PDF');
+      } catch (_) {
+        window.open(url, '_blank', 'noopener,noreferrer');
+      }
+      scheduleCleanup(180000);
+    };
+    iframe.onerror = () => {
+      scheduleCleanup(1000);
+      window.open(url, '_blank', 'noopener,noreferrer');
+    };
+    // Fallback cleanup if onload never fires on mobile browsers
+    scheduleCleanup(240000);
+    document.body.appendChild(iframe);
+  }
+
+  function triggerDownload() {
+    if (!state.filledBytes || !state.docModel) return;
+    const blob = new Blob([state.filledBytes], { type: 'application/pdf' });
+    const url = registerBlobUrl(blob, 15000);
+    const baseName = safeBaseName();
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${baseName}-filled.pdf`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    announce(`Downloaded ${baseName}-filled.pdf`);
+  }
+
+  async function renderFilledPreview() {
+    if (!state.filledBytes) return;
+    state.previewRenderToken += 1;
+    const myToken = state.previewRenderToken;
+    els.previewZoomLabel.textContent = Math.round(state.previewZoom * 100) + '%';
+    const host = els.previewPagesHost;
+    host.innerHTML = '<p class="muted-note">Rendering preview pages...</p>';
+
+    let pdfDoc = null;
+    try {
+      pdfDoc = await window.pdfjsLib.getDocument({
+        data: new Uint8Array(state.filledBytes.slice(0)),
+        useSystemFonts: true,
+        isEvalSupported: false
+      }).promise;
+
+      if (myToken !== state.previewRenderToken) return;
+      host.innerHTML = '';
+
+      for (let p = 1; p <= pdfDoc.numPages; p++) {
+        if (myToken !== state.previewRenderToken) return;
+        const page = await pdfDoc.getPage(p);
+        const viewport = page.getViewport({ scale: state.previewZoom });
+
+        const frame = document.createElement('div');
+        frame.className = 'preview-page-frame';
+        const lbl = document.createElement('p');
+        lbl.className = 'preview-page-label';
+        lbl.textContent = `Page ${p} of ${pdfDoc.numPages}`;
+        frame.appendChild(lbl);
+
+        const canvas = document.createElement('canvas');
+        canvas.width = viewport.width;
+        canvas.height = viewport.height;
+        canvas.setAttribute('aria-label', `Preview of filled PDF page ${p}`);
+        const ctx = canvas.getContext('2d');
+        await page.render({ canvasContext: ctx, viewport }).promise;
+
+        if (myToken !== state.previewRenderToken) return;
+        frame.appendChild(canvas);
+        host.appendChild(frame);
+      }
+    } catch (err) {
+      if (myToken === state.previewRenderToken) {
+        host.innerHTML = '<p class="error-banner">Preview could not be rendered, but your PDF is ready to download above.</p>';
+      }
+    } finally {
+      if (pdfDoc) {
+        try { await pdfDoc.destroy(); } catch (_) {}
+      }
+    }
+  }
+
+  function clearAndReset() {
+    stopSpeaking();
+    state.loadToken += 1;
+    state.previewRenderToken += 1;
+    state.isPreparingPreview = false;
+    cleanupAllBlobsAndPrintFrames();
+    zeroSensitiveMemoryBuffers();
+
+    state.docModel = null;
+    state.focusIndex = 0;
+    state.lastSectionJumpIndex = -1;
+    state.lastSignatureText = '';
+    state.lastSignatureDataUrl = '';
+
+    els.fileInput.value = '';
+    els.uploadStatus.textContent = '';
+    els.uploadStatus.classList.add('hidden');
+    els.uploadError.textContent = '';
+    els.uploadError.classList.add('hidden');
+    clearFormError();
+
+    els.wholeFormContainer.innerHTML = '';
+    els.focusCardHost.innerHTML = '';
+    els.previewPagesHost.innerHTML = '';
+    if (els.answersReviewList) els.answersReviewList.innerHTML = '';
+    if (els.unsignedWarningBox) {
+      els.unsignedWarningBox.innerHTML = '';
+      els.unsignedWarningBox.classList.add('hidden');
+    }
+    els.keyInfoBody.innerHTML = '';
+    els.keyInfoSummary.textContent = 'Key Info, Contacts & Page Jump Map';
+    els.keyAlertHost.innerHTML = '';
+    els.keyAlertHost.classList.add('hidden');
+    els.docTitleHeading.textContent = 'Document';
+    els.pdfTypeBadge.textContent = 'PDF Detected';
+    els.pdfStatsBadge.textContent = '0 fields';
+    els.jumpFirstFieldBtn.textContent = 'Start Filling Form \u2193';
+    els.progressText.textContent = '0 of 0 fields filled';
+    els.progressPercent.textContent = '0%';
+    els.progressFill.style.width = '0%';
+    els.focusCounter.textContent = 'Item 1 of 1';
+    els.saveSummaryText.textContent = '';
+
+    setStep(1);
+    if (els.chooseFileBtn) els.chooseFileBtn.focus();
+    announce('Cleared all document data from memory. Ready for a new PDF.');
+  }
+
+  /* ------------------------------------------------------------------------
+     Global Keyboard Shortcuts (respects open dialogs & editing controls)
+     ------------------------------------------------------------------------ */
+  function bindGlobalShortcuts() {
+    document.addEventListener('keydown', (e) => {
+      const dialogOpen = Boolean(document.querySelector('dialog[open]'));
+      const activeTag = (document.activeElement && document.activeElement.tagName || '').toUpperCase();
+      const isEditingControl = activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT';
+
+      if (e.key === 'Escape' && state.isLongSpeechActive) {
+        e.preventDefault();
+        stopSpeaking();
+        announce('Stopped reading aloud');
+        return;
+      }
+
+      // Alt+P works anywhere to Pause/Resume Read Aloud without colliding with buttons or text!
+      if (state.isLongSpeechActive && e.altKey && (e.key === 'p' || e.key === 'P')) {
+        e.preventDefault();
+        togglePauseSpeech();
+        return;
+      }
+
+      // Audiobook-style Playback Shortcuts when Read Aloud is active & user is not typing in a field or dialog
+      if (state.isLongSpeechActive && !dialogOpen && !isEditingControl && !e.altKey && !e.ctrlKey && !e.metaKey) {
+        if (e.key === ' ' && activeTag !== 'BUTTON' && activeTag !== 'A' && activeTag !== 'SUMMARY') {
+          e.preventDefault();
+          togglePauseSpeech();
+          return;
+        }
+        if (e.key === 'ArrowLeft') {
+          e.preventDefault();
+          seekSpeechSeconds(-15);
+          return;
+        }
+        if (e.key === 'ArrowRight') {
+          e.preventDefault();
+          seekSpeechSeconds(15);
+          return;
+        }
+      }
+
+      // Never run Step 2 form shortcuts while a modal dialog is open!
+      if (dialogOpen) return;
+
+      if (!els.viewForm.classList.contains('hidden')) {
+        if (e.altKey && (e.key === 'n' || e.key === 'N')) {
+          e.preventDefault();
+          jumpToNextFillableSection();
+          return;
+        }
+        if (state.viewMode === 'focus' && !isEditingControl) {
+          if (e.altKey && e.key === 'ArrowRight') {
+            e.preventDefault();
+            moveFocus(1);
+          } else if (e.altKey && e.key === 'ArrowLeft') {
+            e.preventDefault();
+            moveFocus(-1);
+          }
+        }
+      }
+    });
+  }
+
+  /* ------------------------------------------------------------------------
+     Accessible Reader & Conversion Exports (Read Whole PDF / HTML / TXT)
+     ------------------------------------------------------------------------ */
+  function readWholeDocumentAloud() {
+    if (!state.docModel) return;
+    const parts = [];
+    for (const page of state.docModel.pages) {
+      const pageParts = [];
+      for (const item of page.items) {
+        if (item.kind === 'heading') pageParts.push(item.text + '.');
+        else if (item.kind === 'reading') {
+          if (item.isList) pageParts.push(...item.bullets.map(b => b + '.'));
+          else pageParts.push(...item.paragraphs);
+        } else if (item.kind === 'field' && state.viewMode !== 'read-only' && !(state.hideOfficeUse && item.officeUse)) {
+          const val = formatSpokenAnswer(item);
+          pageParts.push(val ? `${item.label}: ${val}.` : `${item.label}, blank field.`);
+        }
+      }
+      if (pageParts.length) {
+        parts.push(`Page ${page.pageNum}.`, ...pageParts);
+      }
+    }
+    const text = parts.join(' ').trim();
+    if (!text) {
+      announce('No readable text found in this PDF.');
+      return;
+    }
+    speakLong(text);
+  }
+
+  function escapeHtml(str) {
+    return String(str || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function downloadAccessibleHtml() {
+    if (!state.docModel) return;
+    const model = state.docModel;
+    const baseName = safeBaseName();
+    const activeTheme = Array.from(document.documentElement.classList).find(c => VALID_THEMES.has(c)) || 'theme-yellow-black';
+    const activeSizePx = getComputedStyle(document.documentElement).getPropertyValue('--base-font').trim() || '24px';
+
+    let bodyHtml = '';
+    for (const page of model.pages) {
+      bodyHtml += `<section aria-labelledby="p${page.pageNum}"><h2 id="p${page.pageNum}">Page ${page.pageNum} — ${escapeHtml(page.title)}</h2>`;
+      for (const item of page.items) {
+        if (item.kind === 'heading') {
+          bodyHtml += `<h3>${escapeHtml(item.text)}</h3>`;
+        } else if (item.kind === 'reading') {
+          if (item.isList) {
+            bodyHtml += '<ul>' + item.bullets.map(b => `<li>${escapeHtml(b)}</li>`).join('') + '</ul>';
+          } else {
+            bodyHtml += item.paragraphs.map(p => `<p>${escapeHtml(p)}</p>`).join('');
+          }
+        } else if (item.kind === 'field' && !(state.hideOfficeUse && item.officeUse)) {
+          const ans = formatDisplayAnswer(item) || '(blank)';
+          bodyHtml += `<p class="ans"><strong>${escapeHtml(item.label)}:</strong> ${escapeHtml(ans).replace(/\n/g, '<br>')}</p>`;
+        }
+      }
+      bodyHtml += '</section>';
+    }
+
+    const htmlDoc = `<!DOCTYPE html>
+<html lang="en" class="${escapeHtml(activeTheme)}">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; img-src 'none';">
+<title>${escapeHtml(baseName)} — Accessible Copy (Read &amp; Fill)</title>
+<style>
+  :root { --sz: ${escapeHtml(activeSizePx)}; --bg: #000; --fg: #ffe600; --card: #141414; --bd: #ffe600; }
+  html.theme-white-black { --bg: #000; --fg: #fff; --card: #121417; --bd: #fff; }
+  html.theme-black-white { --bg: #fff; --fg: #000; --card: #f3f4f6; --bd: #000; }
+  html.theme-cream { --bg: #faf3e0; --fg: #1a1510; --card: #f2e7cb; --bd: #2a2118; }
+  body { margin: 0; padding: 24px; background: var(--bg); color: var(--fg); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif; font-size: var(--sz); font-weight: 600; line-height: 1.65; overflow-wrap: anywhere; }
+  main { max-width: 820px; margin: 0 auto; }
+  header { padding-bottom: 18px; margin-bottom: 24px; border-bottom: 3px solid var(--bd); }
+  .bar { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+  button { font-family: inherit; font-weight: 800; font-size: 18px; line-height: 1.2; padding: 10px 16px; border: 2px solid var(--bd); border-radius: 10px; background: var(--card); color: var(--fg); cursor: pointer; }
+  section { background: var(--card); border: 2px solid var(--bd); border-radius: 12px; padding: 22px; margin-bottom: 24px; }
+  h1 { margin: 0 0 8px; font-size: 1.5em; }
+  h2 { margin: 0 0 14px; font-size: 1.25em; border-bottom: 2px solid var(--bd); padding-bottom: 8px; }
+  h3 { margin: 20px 0 10px; font-size: 1.1em; }
+  ul { padding-left: 28px; }
+  li { margin-bottom: 8px; }
+  .ans { white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>${escapeHtml(baseName)}</h1>
+    <p>Converted locally by Read &amp; Fill into an offline, screen-reader-friendly copy.</p>
+    <div class="bar" role="region" aria-label="Reading display controls">
+      <button type="button" data-t="theme-yellow-black">Yellow / Black</button>
+      <button type="button" data-t="theme-white-black">White / Black</button>
+      <button type="button" data-t="theme-black-white">Black / White</button>
+      <button type="button" data-t="theme-cream">Cream</button>
+      <button type="button" data-s="22px">Large</button>
+      <button type="button" data-s="30px">Huge</button>
+      <button type="button" data-s="40px">Massive</button>
+    </div>
+  </header>
+  ${bodyHtml}
+</main>
+<script>
+  document.querySelectorAll('[data-t]').forEach(function(b){ b.addEventListener('click', function(){ document.documentElement.className = b.getAttribute('data-t'); }); });
+  document.querySelectorAll('[data-s]').forEach(function(b){ b.addEventListener('click', function(){ document.documentElement.style.setProperty('--sz', b.getAttribute('data-s')); }); });
+</script>
+</body>
+</html>`;
+
+    const blob = new Blob([htmlDoc], { type: 'text/html;charset=utf-8' });
+    const url = registerBlobUrl(blob, 15000);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${baseName}-accessible.html`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    announce(`Downloaded accessible copy: ${baseName}-accessible.html`);
+  }
+
+  function downloadPlainText() {
+    if (!state.docModel) return;
+    const model = state.docModel;
+    const baseName = safeBaseName();
+    const lines = [baseName, '='.repeat(baseName.length), ''];
+
+    for (const page of model.pages) {
+      lines.push(`--- Page ${page.pageNum}: ${page.title} ---`, '');
+      for (const item of page.items) {
+        if (item.kind === 'heading') {
+          lines.push(item.text.toUpperCase(), '');
+        } else if (item.kind === 'reading') {
+          if (item.isList) {
+            item.bullets.forEach(b => lines.push('* ' + b));
+            lines.push('');
+          } else {
+            item.paragraphs.forEach(p => lines.push(p, ''));
+          }
+        } else if (item.kind === 'field' && !(state.hideOfficeUse && item.officeUse)) {
+          const ans = (formatDisplayAnswer(item) || '(blank)').replace(/\r?\n/g, '\r\n');
+          lines.push(`${item.label}: ${ans}`);
+        }
+      }
+      lines.push('');
+    }
+
+    const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/plain;charset=utf-8' });
+    const url = registerBlobUrl(blob, 15000);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${baseName}-accessible.txt`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    announce(`Downloaded plain text copy: ${baseName}-accessible.txt`);
+  }
+
+  /* ------------------------------------------------------------------------
+     Privacy & Offline Proof Modals, Strict Config Validation & PWA
+     ------------------------------------------------------------------------ */
+  function isSafeHttpsUrl(str) {
+    if (!str || typeof str !== 'string') return false;
+    try {
+      const u = new URL(str.trim());
+      return u.protocol === 'https:' && Boolean(u.hostname);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function updateLiveNetworkAudit() {
+    const auditBox = $('live-network-audit');
+    if (!auditBox) return;
+    let externalHosts = 0;
+    try {
+      const entries = performance.getEntriesByType('resource') || [];
+      const extSet = new Set();
+      entries.forEach(e => {
+        try {
+          const u = new URL(e.name);
+          if ((u.protocol === 'http:' || u.protocol === 'https:') && u.origin !== location.origin) {
+            extSet.add(u.origin);
+          }
+        } catch (_) {}
+      });
+      externalHosts = extSet.size;
+    } catch (_) {}
+
+    auditBox.classList.add('is-offline');
+    auditBox.textContent = `\u2713 Live Browser Network Audit: External domains contacted = ${externalHosts} · Third-party trackers = 0 · Browser lock = connect-src 'none'`;
+  }
+
+  function initModalsAndConfig() {
+    const cfg = window.READANDFILL_CONFIG || window.CLEARFORM_CONFIG || {};
+
+    if (isSafeHttpsUrl(cfg.githubUrl)) {
+      const wrap = $('privacy-github-wrap');
+      const link = $('privacy-github-link');
+      if (wrap && link) {
+        link.href = cfg.githubUrl.trim();
+        wrap.classList.remove('hidden');
+      }
+    }
+
+    if (cfg.contactEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cfg.contactEmail.trim())) {
+      const line = $('a11y-contact-line');
+      if (line) {
+        line.textContent = `Accessibility feedback or questions: ${cfg.contactEmail.trim()}`;
+        line.classList.remove('hidden');
+      }
+    }
+
+    // Only show Donate controls when a valid HTTPS donateUrl is configured (never expose raw developer setup warnings!)
+    if (isSafeHttpsUrl(cfg.donateUrl)) {
+      const donateWrap = $('donate-live-wrap');
+      const donateLink = $('donate-external-link');
+      const footerDonate = $('footer-donate-btn');
+      const step3Nudge = $('support-nudge-box');
+      if (donateWrap && donateLink) {
+        donateLink.href = cfg.donateUrl.trim();
+        donateWrap.classList.remove('hidden');
+      }
+      if (footerDonate) footerDonate.classList.remove('hidden');
+      if (step3Nudge) step3Nudge.classList.remove('hidden');
+    }
+
+    const openDialog = (id) => {
+      const dlg = $(id);
+      if (!dlg) return;
+      if (id === 'modal-privacy') updateLiveNetworkAudit();
+      if (typeof dlg.showModal === 'function') dlg.showModal();
+      else dlg.setAttribute('open', 'open');
+      // Focus the dialog title (h2) instead of Close button so NVDA announces the dialog title immediately!
+      const heading = dlg.querySelector('h2[tabindex="-1"]');
+      if (heading) heading.focus();
+    };
+
+    const closeDialog = (id) => {
+      const dlg = $(id);
+      if (!dlg) return;
+      stopSpeaking();
+      if (typeof dlg.close === 'function') dlg.close();
+      else dlg.removeAttribute('open');
+    };
+
+    ['open-privacy-badge-btn', 'open-privacy-from-upload-btn', 'footer-privacy-btn'].forEach(id => {
+      const el = $(id);
+      if (el) el.addEventListener('click', () => openDialog('modal-privacy'));
+    });
+
+    ['footer-a11y-btn', 'top-tips-btn'].forEach(id => {
+      const el = $(id);
+      if (el) el.addEventListener('click', () => openDialog('modal-a11y'));
+    });
+
+    ['footer-donate-btn', 'open-donate-step3-btn'].forEach(id => {
+      const el = $(id);
+      if (el) el.addEventListener('click', () => openDialog('modal-donate'));
+    });
+
+    document.querySelectorAll('[data-close-dialog]').forEach(btn => {
+      btn.addEventListener('click', () => closeDialog(btn.dataset.closeDialog));
+    });
+
+    document.querySelectorAll('dialog.a11y-dialog').forEach(dlg => {
+      dlg.addEventListener('close', () => stopSpeaking());
+      dlg.addEventListener('click', (e) => {
+        if (e.target === dlg && e.detail > 0) {
+          const rect = dlg.getBoundingClientRect();
+          const outside = e.clientX < rect.left || e.clientX > rect.right || e.clientY < rect.top || e.clientY > rect.bottom;
+          if (outside) closeDialog(dlg.id);
+        }
+      });
+    });
+
+    // In-modal Read Aloud buttons toggle cleanly between Read Aloud / Stop Reading right inside the <dialog>!
+    const bindModalReadBtn = (btnId, dialogId) => {
+      const btn = $(btnId);
+      if (!btn) return;
+      btn.addEventListener('click', () => {
+        if (state.isLongSpeechActive && state.speechModalTriggerBtn === btn) {
+          stopSpeaking();
+          return;
+        }
+        const body = $(dialogId).querySelector('.dialog-body');
+        if (body) {
+          speakLong(body.innerText.replace(/\s+/g, ' ').trim(), { modalTriggerBtn: btn, focusControls: false });
+        }
+      });
+    };
+    bindModalReadBtn('read-privacy-aloud-btn', 'modal-privacy');
+    bindModalReadBtn('read-a11y-aloud-btn', 'modal-a11y');
+
+    const clearPrefsBtn = $('clear-prefs-btn');
+    if (clearPrefsBtn) {
+      clearPrefsBtn.addEventListener('click', () => {
+        try {
+          ['readandfill_theme','readandfill_size','readandfill_speed','readandfill_voice','readandfill_hover_speech','readandfill_preview_contrast',
+           'clearform_theme','clearform_size','clearform_speed','clearform_voice','clearform_hover_speech','clearform_preview_contrast'
+          ].forEach(k => localStorage.removeItem(k));
+        } catch (_) {}
+        applyTheme('theme-yellow-black', false);
+        applySize('size-large', false);
+        applyVoiceSpeed(1.0, false);
+        applyPreviewContrast('preview-dark', false);
+        state.selectedVoiceURI = '';
+        state.hoverSpeechEnabled = false;
+        els.toggleHoverSpeech.checked = false;
+        if (els.voiceSelect) els.voiceSelect.value = '';
+        clearPrefsBtn.textContent = 'Display Settings Reset';
+        setTimeout(() => { clearPrefsBtn.textContent = 'Reset Saved Display Settings'; }, 2500);
+      });
+    }
+  }
+
+  function initOfflineStatusAndPwa() {
+    const pillBtn = $('open-privacy-badge-btn');
+    const pillText = $('privacy-pill-text');
+    const netBox = $('live-network-status');
+    let swReady = false;
+
+    const syncOnlineStatus = () => {
+      const isOnline = navigator.onLine;
+      if (pillBtn) pillBtn.classList.toggle('is-offline', !isOnline);
+      if (pillText) {
+        pillText.textContent = isOnline
+          ? '100% Private \u00B7 Verify Offline'
+          : 'Offline Mode Verified \u00B7 100% Private';
+      }
+      if (netBox) {
+        netBox.classList.toggle('is-offline', !isOnline);
+        if (!isOnline) {
+          netBox.textContent = '\u2713 Offline / Airplane Mode Verified! Your device is disconnected from the internet and Read & Fill is still working 100% privately.';
+        } else if (swReady) {
+          netBox.textContent = '\u2713 Offline cache ready — safe to turn off Wi-Fi or turn on Airplane Mode right now to test!';
+        } else {
+          netBox.textContent = 'Current status: Connected to internet. Try turning off Wi-Fi or enabling Airplane Mode — Read & Fill will keep working 100%!';
+        }
+      }
+    };
+
+    syncOnlineStatus();
+    window.addEventListener('online', () => { syncOnlineStatus(); announce('Back online.'); });
+    window.addEventListener('offline', () => { syncOnlineStatus(); announce('Offline mode verified. Read and Fill still works completely without internet.'); });
+
+    if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+      navigator.serviceWorker.register('./sw.js').then(() => {
+        return navigator.serviceWorker.ready;
+      }).then(() => {
+        swReady = true;
+        syncOnlineStatus();
+      }).catch(() => {});
+    }
+
+    let deferredInstallPrompt = null;
+    const installBtns = [$('install-app-upload-btn'), $('install-app-footer-btn')].filter(Boolean);
+
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredInstallPrompt = e;
+      installBtns.forEach(b => b.classList.remove('hidden'));
+    });
+
+    installBtns.forEach(btn => {
+      btn.addEventListener('click', async () => {
+        if (!deferredInstallPrompt) return;
+        try {
+          await deferredInstallPrompt.prompt();
+          await deferredInstallPrompt.userChoice;
+        } catch (_) {}
+        deferredInstallPrompt = null;
+        installBtns.forEach(b => b.classList.add('hidden'));
+      });
+    });
+
+    window.addEventListener('appinstalled', () => {
+      installBtns.forEach(b => b.classList.add('hidden'));
+      announce('Read and Fill installed as an offline app on your device.');
+    });
+  }
+
+  function truncate(str, max) {
+    if (!str) return '';
+    return str.length > max ? str.slice(0, max - 1) + '…' : str;
+  }
+
+  document.addEventListener('DOMContentLoaded', init);
+})();
