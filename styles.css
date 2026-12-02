@@ -792,7 +792,7 @@ body.speech-dock-open {
   font-weight: 900;
   cursor: pointer;
   padding: 4px 0;
-  list-style-position: outside;
+  list-style-position: inside;
 }
 
 .summary-hint {
@@ -1325,9 +1325,17 @@ body.speech-dock-open {
 
 .preview-zoom-controls {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   font-weight: 900;
+}
+
+.preview-zoom-controls .action-btn,
+#preview-zoom-label {
+  white-space: nowrap;
+  overflow-wrap: normal;
+  word-break: normal;
 }
 
 .preview-pages-host {
@@ -1518,6 +1526,10 @@ body.speech-dock-open {
 }
 
 @media (max-width: 640px) {
+  .main-container,
+  .step-nav {
+    padding: 0 12px;
+  }
   .hero-card,
   .doc-header-card,
   .key-info-card,
@@ -1525,12 +1537,47 @@ body.speech-dock-open {
   .page-section-card,
   .field-card,
   .focus-card-host .field-card,
-  .focus-card-host .reading-block {
-    padding: 16px;
+  .focus-card-host .reading-block,
+  .answers-review-section,
+  .warning-card,
+  .preview-page-frame {
+    padding: 14px;
+  }
+  .action-btn {
+    padding: 12px 18px;
+  }
+  .action-btn.small-btn {
+    padding: 8px 12px;
   }
   .speech-bar {
     bottom: 8px;
     padding: 10px 12px;
+    gap: 8px;
+  }
+  .speech-status-label {
+    font-size: 0.78rem;
+  }
+  .speech-bar .action-btn.small-btn {
+    min-height: 42px;
+    padding: 6px 10px;
+    font-size: 0.74rem;
+    flex: 1 1 auto;
+  }
+  body.speech-dock-open {
+    padding-bottom: 160px;
+  }
+  .focus-nav-bottom {
+    flex-direction: column-reverse;
+  }
+  .nav-big-btn {
+    flex: 1 1 auto;
+    width: 100%;
+  }
+}
+
+@media (pointer: coarse) {
+  .shortcut-hint {
+    display: none;
   }
 }
 
