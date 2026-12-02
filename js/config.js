@@ -8,8 +8,7 @@ window.READANDFILL_CONFIG = {
   siteName: 'Read & Fill',
 
   // Paste your Ko-fi, Buy Me a Coffee, or Stripe tip link here when ready
-  // Example: 'https://ko-fi.com/readandfill'
-  donateUrl: '',
+  donateUrl: 'https://ko-fi.com/readandfill',
 
   // Paste your public GitHub repository URL here so anyone can verify the code
   githubUrl: 'https://github.com/clarkcampbell92-dot/readandfill',
