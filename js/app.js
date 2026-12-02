@@ -605,10 +605,14 @@
     if (showDock) {
       const total = Math.max(1, state.speechChunks.length);
       const cur = Math.min(total, state.speechChunkIndex + 1);
+      const isNarrow = window.innerWidth <= 640;
       els.speechStatusLabel.textContent = state.isSpeechPaused
-        ? `Reading paused (Part ${cur} of ${total})`
-        : `Reading aloud (Part ${cur} of ${total})`;
-      els.pauseSpeechBtn.textContent = state.isSpeechPaused ? 'Resume (Alt+P)' : 'Pause (Alt+P)';
+        ? `Paused (${cur}/${total})`
+        : `Reading (${cur}/${total})`;
+      els.pauseSpeechBtn.textContent = state.isSpeechPaused
+        ? (isNarrow ? 'Resume' : 'Resume (Alt+P)')
+        : (isNarrow ? 'Pause' : 'Pause (Alt+P)');
+      if (els.stopSpeechBtn) els.stopSpeechBtn.textContent = isNarrow ? 'Stop' : 'Stop (Esc)';
     }
   }
 
@@ -899,7 +903,8 @@
     const hasFields = getVisibleFields().length > 0;
     const hideFormChrome = isReadOnly || !hasFields;
     if (els.progressWrap) els.progressWrap.classList.toggle('hidden', hideFormChrome);
-    if (els.jumpNextSectionBtn) els.jumpNextSectionBtn.classList.toggle('hidden', hideFormChrome);
+    // Hide top-bar "Next Fillable Section" when Focus Mode already displays it directly above the card
+    if (els.jumpNextSectionBtn) els.jumpNextSectionBtn.classList.toggle('hidden', hideFormChrome || isFocus);
     if (els.jumpFirstFieldBtn) els.jumpFirstFieldBtn.classList.toggle('hidden', hideFormChrome);
 
     // Adapt bottom card cleanly for Reading-Only vs Form-Filling users
@@ -2453,6 +2458,16 @@
       renderAnswersReviewList();
       applyPreviewContrast(state.previewContrast, false);
 
+      // On mobile / narrow viewports, default Step 3 PDF Preview to Fit Width so pages never clip horizontally!
+      if (window.innerWidth <= 680) {
+        state.previewFitWidth = true;
+        els.previewPagesHost.classList.add('preview-fit-width');
+        if (els.previewFitBtn) {
+          els.previewFitBtn.setAttribute('aria-pressed', 'true');
+          els.previewFitBtn.textContent = 'Actual Zoom';
+        }
+      }
+
       const saveHeading = $('save-heading');
       if (saveHeading) {
         saveHeading.setAttribute('tabindex', '-1');
@@ -2766,9 +2781,15 @@
 
     state.docModel = null;
     state.focusIndex = 0;
+    state.previewFitWidth = false;
     state.lastSectionJumpIndex = -1;
     state.lastSignatureText = '';
     state.lastSignatureDataUrl = '';
+    if (els.previewPagesHost) els.previewPagesHost.classList.remove('preview-fit-width');
+    if (els.previewFitBtn) {
+      els.previewFitBtn.setAttribute('aria-pressed', 'false');
+      els.previewFitBtn.textContent = 'Fit Width';
+    }
 
     els.fileInput.value = '';
     els.uploadStatus.textContent = '';
