@@ -3101,10 +3101,23 @@
     }
 
     if (cfg.contactEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cfg.contactEmail.trim())) {
+      const email = cfg.contactEmail.trim();
       const line = $('a11y-contact-line');
       if (line) {
-        line.textContent = `Accessibility feedback or questions: ${cfg.contactEmail.trim()}`;
+        line.textContent = 'Accessibility feedback or questions: ';
+        const a = document.createElement('a');
+        a.className = 'inline-link';
+        a.href = `mailto:${email}`;
+        a.textContent = email;
+        line.appendChild(a);
         line.classList.remove('hidden');
+      }
+      const footerLine = $('footer-contact-line');
+      const footerLink = $('footer-contact-link');
+      if (footerLine && footerLink) {
+        footerLink.href = `mailto:${email}`;
+        footerLink.textContent = email;
+        footerLine.classList.remove('hidden');
       }
     }
 
