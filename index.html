@@ -6,7 +6,8 @@
   <meta name="referrer" content="no-referrer">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; worker-src 'self' blob:; frame-src blob:; child-src blob:; connect-src 'none'; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
   <meta name="theme-color" content="#000000">
-  <meta name="description" content="Read & Fill: private, browser-based accessible PDF reader and form filler built for low-vision and screen-reader users. Zero uploads, zero tracking.">
+  <link rel="canonical" href="https://readandfill.com/">
+  <meta name="description" content="Read & Fill: free, private, offline accessible PDF reader and form filler built for blind, low-vision, dyslexic, and everyday users. Zero uploads, zero accounts, zero tracking.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://readandfill.com/">
   <meta property="og:title" content="Read & Fill — Private Accessible PDF Reader & Form Filler">
@@ -17,7 +18,32 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/png" sizes="192x192" href="icons/logo-rf-192.png">
   <link rel="apple-touch-icon" href="icons/logo-rf-192.png">
-  <link rel="stylesheet" href="styles.css?v=9">
+  <link rel="stylesheet" href="styles.css?v=10">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "WebApplication",
+    "name": "Read & Fill",
+    "url": "https://readandfill.com/",
+    "description": "Free, private, offline-capable accessible PDF reader and form filler built for blind, low-vision, dyslexic, and everyday users. Zero uploads and zero tracking.",
+    "applicationCategory": "UtilitiesApplication",
+    "operatingSystem": "Any (Web Browser)",
+    "isAccessibleForFree": true,
+    "offers": {
+      "@type": "Offer",
+      "price": "0",
+      "priceCurrency": "USD"
+    },
+    "featureList": [
+      "100% private in-browser PDF form filling with zero uploads",
+      "Works offline in Airplane Mode",
+      "WCAG AAA high-contrast themes and scalable text sizes",
+      "Screen reader friendly (NVDA, JAWS, VoiceOver)",
+      "Dyslexia-friendly reading spacing mode",
+      "Export accessible HTML and plain text copies"
+    ]
+  }
+  </script>
 </head>
 <body>
   <a href="#main-content" class="skip-link">Skip to main content</a>
@@ -251,7 +277,7 @@
               Start Filling Form <span aria-hidden="true">&darr;</span>
             </button>
             <button type="button" id="start-over-btn" class="action-btn secondary small-btn">
-              Wipe &amp; Open Different PDF
+              Clear &amp; Open Different PDF
             </button>
           </div>
         </div>
@@ -326,16 +352,13 @@
       <!-- Accessible Reader & Conversion Tools -->
       <details id="reader-tools-panel" class="key-info-card">
         <summary class="key-info-summary" id="reader-tools-summary">
-          Read Aloud &amp; Save Accessible Copy (.html / .txt)
+          Save Accessible Copy (.html / .txt)
         </summary>
         <div class="key-info-body">
           <p class="muted-note zero-margin">
-            Listen to the full document or save a screen-reader-friendly copy on your device. <em>Note: Exports include any form answers you have typed so far.</em>
+            Save a screen-reader-friendly copy on your device. <em>Note: Exports include any form answers you have typed so far.</em>
           </p>
           <div class="page-jump-list">
-            <button type="button" id="read-whole-doc-btn" class="action-btn primary small-btn">
-              Read Whole PDF Aloud
-            </button>
             <button type="button" id="export-accessible-html-btn" class="action-btn secondary small-btn">
               Download Accessible Copy (.html)
             </button>
@@ -393,7 +416,7 @@
           </button>
         </div>
         <p class="shortcut-hint">
-          Shortcuts: <strong>Enter</strong> moves to next item &middot; <strong>Alt + Left / Right</strong> Previous/Next &middot; <strong>Alt + J</strong> Next Fillable Field &middot; <strong>Alt + N</strong> Next Fillable Section &middot; <strong>Alt + P</strong> Pause Reading &middot; <strong>Esc</strong> Stop Reading
+          Shortcuts: <strong>Enter</strong> moves to next item &middot; <strong>Alt + Left / Right</strong> Previous/Next &middot; <strong>Alt + J</strong> Next Empty Field &middot; <strong>Alt + N</strong> Next Fillable Section &middot; <strong>Alt + P</strong> Pause Reading &middot; <strong>Esc</strong> Stop Reading
         </p>
       </div>
 
@@ -401,7 +424,7 @@
       <div id="bottom-save-card" class="bottom-save-card">
         <div>
           <h3 id="bottom-save-heading">Finished with this PDF?</h3>
-          <p id="bottom-save-desc" class="muted-note">Review your answers and preview the filled PDF in Dark Mode, or save an accessible copy.</p>
+          <p id="bottom-save-desc" class="muted-note">Review your answers and preview the filled PDF before downloading, or save an accessible copy.</p>
         </div>
         <div class="bottom-save-actions">
           <button type="button" id="bottom-export-html-btn" class="action-btn secondary hidden">
@@ -431,6 +454,9 @@
           <button type="button" id="download-again-btn" class="action-btn primary large-cta">
             Download Filled PDF
           </button>
+          <button type="button" id="share-pdf-btn" class="action-btn secondary large-cta hidden">
+            Share Filled PDF
+          </button>
           <button type="button" id="print-pdf-btn" class="action-btn secondary large-cta">
             Print Filled PDF
           </button>
@@ -446,11 +472,17 @@
         <div class="answers-review-section" role="region" aria-labelledby="answers-review-heading">
           <div class="answers-review-header">
             <h3 id="answers-review-heading">Review All Your Answers</h3>
-            <button type="button" id="read-all-answers-btn" class="action-btn secondary small-btn">
-              Read All My Answers Aloud
-            </button>
+            <div class="answers-review-controls">
+              <div class="segmented" role="group" aria-label="Filter answers review list">
+                <button type="button" id="review-filter-filled-btn" class="seg-btn active" aria-pressed="true">Filled Answers</button>
+                <button type="button" id="review-filter-empty-btn" class="seg-btn" aria-pressed="false">Empty Fields</button>
+              </div>
+              <button type="button" id="read-all-answers-btn" class="action-btn secondary small-btn">
+                Read All My Answers Aloud
+              </button>
+            </div>
           </div>
-          <p class="muted-note">Double-check your typed answers in large print or listen to them aloud (numbers read digit-by-digit) before downloading or printing.</p>
+          <p class="muted-note">Double-check your typed answers in large print, check any empty fields you may have skipped, or listen aloud (numbers read digit-by-digit) before downloading.</p>
           <div id="unsigned-warning-box" class="warning-card hidden" role="region" aria-label="Unsigned signature reminder"></div>
           <ul id="answers-review-list" class="answers-review-list"></ul>
         </div>
@@ -462,9 +494,11 @@
           </button>
         </div>
 
-        <div class="preview-section">
+        <details id="visual-preview-details" class="preview-section" open>
+          <summary class="key-info-summary preview-summary">
+            Visual Check (High-Contrast Preview)
+          </summary>
           <div class="preview-header">
-            <h3>Visual Check (High-Contrast Preview)</h3>
             <div class="preview-controls-stack">
               <div class="preview-contrast-controls" role="group" aria-label="PDF preview contrast mode">
                 <span class="control-label">Preview Colors:</span>
@@ -473,7 +507,7 @@
                 <button type="button" class="seg-btn" data-preview-mode="preview-normal" aria-pressed="false">Original Paper</button>
               </div>
               <div class="preview-zoom-controls">
-                <button type="button" id="preview-fit-btn" class="action-btn secondary small-btn">Fit Width</button>
+                <button type="button" id="preview-fit-btn" class="action-btn secondary small-btn" aria-pressed="false">Fit Width</button>
                 <button type="button" id="preview-zoom-out" class="action-btn secondary small-btn" aria-label="Zoom out PDF preview">Zoom &minus;</button>
                 <span id="preview-zoom-label">125%</span>
                 <button type="button" id="preview-zoom-in" class="action-btn secondary small-btn" aria-label="Zoom in PDF preview">Zoom +</button>
@@ -484,7 +518,7 @@
             Preview colors are for your eyes only—your downloaded or printed PDF keeps normal black-on-white formatting for the recipient.
           </p>
           <div id="preview-pages-host" class="preview-pages-host preview-dark"></div>
-        </div>
+        </details>
       </div>
     </section>
 
@@ -575,7 +609,7 @@
       <ul class="clean-list">
         <li><strong>Read directly with NVDA:</strong> In <em>Whole Document</em> or <em>Reading Only</em> view, use <code>NVDA + Down Arrow</code> (Say All) or standard arrow keys—no need for built-in Read Aloud unless you want it.</li>
         <li><strong>Jump by Headings (<code>H</code>):</strong> Skim PDF pages and form sections cleanly in Whole Document view.</li>
-        <li><strong>Jump by Control Type:</strong> Press <code>E</code> for text boxes, <code>X</code> for checkboxes, <code>R</code> for radio choices, <code>C</code> for dropdowns, <code>L</code> for bullet lists, and <code>D</code> (NVDA) / <code>R</code> (JAWS) for page landmarks (including <em>Read aloud playback controls</em>).</li>
+        <li><strong>Jump by Control Type:</strong> Press <code>E</code> for text boxes, <code>X</code> for checkboxes, <code>R</code> (NVDA) / <code>A</code> (JAWS) for radio choices, <code>C</code> for dropdowns, <code>L</code> for bullet lists, and <code>D</code> (NVDA) / <code>R</code> (JAWS) for page landmarks (including <em>Read aloud playback controls</em>).</li>
         <li><strong>Mouse-Over with NVDA:</strong> Built-in hover speech is turned <em>off</em> by default so NVDA reads buttons cleanly without two voices talking at once.</li>
       </ul>
 
@@ -652,10 +686,10 @@
   <script src="vendor/pdf-lib.min.js"></script>
 
   <!-- Read & Fill Config & Modules -->
-  <script src="js/config.js?v=9"></script>
-  <script src="js/pdf-analyzer.js?v=9"></script>
-  <script src="js/pdf-writer.js?v=9"></script>
-  <script src="js/demo-pdfs.js?v=9"></script>
-  <script src="js/app.js?v=9"></script>
+  <script src="js/config.js?v=10"></script>
+  <script src="js/pdf-analyzer.js?v=10"></script>
+  <script src="js/pdf-writer.js?v=10"></script>
+  <script src="js/demo-pdfs.js?v=10"></script>
+  <script src="js/app.js?v=10"></script>
 </body>
 </html>

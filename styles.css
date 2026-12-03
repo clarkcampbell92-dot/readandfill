@@ -1235,6 +1235,12 @@ html.dyslexia-friendly .big-select {
   cursor: crosshair;
 }
 
+/* Glare-free dark drawing surface in dark themes (still exports crisp dark ink onto the white PDF!) */
+html.theme-yellow-black .sig-canvas,
+html.theme-white-black .sig-canvas {
+  filter: invert(1) hue-rotate(180deg);
+}
+
 /* One-at-a-Time Focus View */
 .focus-nav-top {
   display: flex;
@@ -1320,6 +1326,17 @@ html.dyslexia-friendly .big-select {
   margin: 0;
   font-size: 1.15rem;
   font-weight: 900;
+}
+
+.answers-review-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.preview-summary {
+  margin-bottom: 14px;
 }
 
 .answers-review-list {
@@ -1665,6 +1682,9 @@ html.dyslexia-friendly .big-select {
   }
   body.speech-dock-open {
     padding-bottom: 160px;
+  }
+  body.floating-jump-open {
+    padding-bottom: 84px;
   }
   .floating-next-btn {
     right: 12px;
