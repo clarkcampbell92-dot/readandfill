@@ -123,6 +123,7 @@
     progressFill: $('progress-fill'),
 
     encryptedNotice: $('encrypted-notice'),
+    xfaNotice: $('xfa-notice'),
     keyAlertHost: $('key-alert-host'),
     readerToolsPanel: $('reader-tools-panel'),
     readWholeDocBtn: $('read-whole-doc-btn'),
@@ -151,6 +152,7 @@
 
     saveSummaryText: $('save-summary-text'),
     downloadAgainBtn: $('download-again-btn'),
+    downloadSuccessBanner: $('download-success-banner'),
     sharePdfBtn: $('share-pdf-btn'),
     printPdfBtn: $('print-pdf-btn'),
     backToEditBtn: $('back-to-edit-btn'),
@@ -350,7 +352,7 @@
       if (!localVoices.length) {
         const opt = document.createElement('option');
         opt.value = '';
-        opt.textContent = 'Default On-Device Voice';
+        opt.textContent = 'No local on-device voice found';
         els.voiceSelect.appendChild(opt);
         return;
       }
@@ -389,9 +391,24 @@
       announce(open ? 'Display and voice settings expanded' : 'Display and voice settings collapsed');
     });
 
+    const closeSettingsBtn = $('close-settings-btn');
+    if (closeSettingsBtn) {
+      closeSettingsBtn.addEventListener('click', () => {
+        els.settingsDrawer.classList.add('hidden');
+        els.toggleSettingsBtn.setAttribute('aria-expanded', 'false');
+        els.toggleSettingsBtn.focus();
+        announce('Display and voice settings collapsed');
+      });
+    }
+
     document.querySelectorAll('[data-theme]').forEach(btn => {
       btn.addEventListener('click', () => {
         applyTheme(btn.dataset.theme, true);
+        if (btn.dataset.theme === 'theme-black-white' || btn.dataset.theme === 'theme-cream') {
+          applyPreviewContrast('preview-normal', true);
+        } else {
+          applyPreviewContrast('preview-dark', true);
+        }
         announce('Color theme set to ' + btn.textContent.trim());
       });
     });
@@ -465,19 +482,19 @@
      Rock-Solid On-Device Speech Engine (Chunk-Based Pause/Resume & ±15s Seek)
      ------------------------------------------------------------------------ */
   function createUtterance(text) {
+    const localVoices = getLocalOnlyVoices();
+    if (!localVoices.length) return null; // Fail closed: never fall back to a cloud TTS voice!
     const utter = new SpeechSynthesisUtterance(text);
     utter.rate = state.voiceRate || 1.0;
-    const localVoices = getLocalOnlyVoices();
-    if (localVoices.length) {
-      let chosen = null;
-      if (state.selectedVoiceURI) {
-        chosen = localVoices.find(v => v.voiceURI === state.selectedVoiceURI);
-      }
-      if (!chosen) {
-        chosen = localVoices.find(v => /^en/i.test(v.lang)) || localVoices[0];
-      }
-      if (chosen) utter.voice = chosen;
+    let chosen = null;
+    if (state.selectedVoiceURI) {
+      chosen = localVoices.find(v => v.voiceURI === state.selectedVoiceURI);
     }
+    if (!chosen) {
+      chosen = localVoices.find(v => /^en/i.test(v.lang)) || localVoices[0];
+    }
+    if (!chosen) return null;
+    utter.voice = chosen;
     return utter;
   }
 
@@ -567,6 +584,11 @@
       }
       updateSpeechBarUI();
       const utter = createUtterance(state.speechChunks[state.speechChunkIndex]);
+      if (!utter) {
+        stopSpeaking(true);
+        announce('No local on-device voice is installed in this browser. Read Aloud is disabled to protect your privacy.');
+        return;
+      }
       state.activeUtterance = utter; // keep strong ref so Chromium GC never kills onend!
 
       utter.onend = () => {
@@ -621,8 +643,9 @@
   function speakShort(text) {
     if (!('speechSynthesis' in window) || !text) return;
     if (state.isLongSpeechActive) return;
-    window.speechSynthesis.cancel();
     const utter = createUtterance(text);
+    if (!utter) return;
+    window.speechSynthesis.cancel();
     state.activeUtterance = utter;
     window.speechSynthesis.speak(utter);
   }
@@ -874,6 +897,11 @@
       els.fileInput.value = '';
       return;
     }
+    if (file.size > 50 * 1024 * 1024) {
+      showUploadError('This PDF is larger than 50 MB and may slow down your browser. Please use a smaller file.');
+      els.fileInput.value = '';
+      return;
+    }
     showUploadStatus('Opening "' + file.name + '" privately on your device...');
     setUploadBusy(true);
     try {
@@ -980,7 +1008,7 @@
     els.focusNextBtn.addEventListener('click', () => moveFocus(1));
     els.focusNextUnfilledBtn.addEventListener('click', jumpToNextUnfilledFocusItem);
 
-    els.startOverBtn.addEventListener('click', clearAndReset);
+    els.startOverBtn.addEventListener('click', confirmClearAndReset);
     els.previewPdfBtn.addEventListener('click', () => openReviewAndPreview());
 
     if (els.readWholeDocBtn) els.readWholeDocBtn.addEventListener('click', readWholeDocumentAloud);
@@ -1059,6 +1087,9 @@
 
     if (els.encryptedNotice) {
       els.encryptedNotice.classList.toggle('hidden', !model.isEncrypted);
+    }
+    if (els.xfaNotice) {
+      els.xfaNotice.classList.toggle('hidden', !model.hasXfa);
     }
     els.scannedNotice.classList.toggle('hidden', model.pdfType !== 'scanned');
 
@@ -2039,6 +2070,12 @@
       updateProgress();
     });
 
+    input.addEventListener('blur', () => {
+      if (field.fieldType === 'email' && field.value && field.value.trim()) {
+        syncValidation(true);
+      }
+    });
+
     if (isFocusMode && !isMultiline) {
       input.addEventListener('keydown', (e) => {
         if (e.key === 'Enter' && !e.isComposing) {
@@ -2173,6 +2210,7 @@
       radio.id = optId;
       radio.value = opt.value;
       radio.checked = field.value === opt.value;
+      if (describedIds && describedIds.length) radio.setAttribute('aria-describedby', describedIds.join(' '));
       radio.addEventListener('change', () => {
         field.value = opt.value;
         card.classList.toggle('is-filled', true);
@@ -2350,6 +2388,8 @@
 
     const drawWrap = document.createElement('div');
     drawWrap.className = 'sig-canvas-wrap';
+    const canvasFrame = document.createElement('div');
+    canvasFrame.className = 'sig-pad-frame';
     const canvas = document.createElement('canvas');
     canvas.className = 'sig-canvas';
     canvas.width = 640;
@@ -2363,11 +2403,52 @@
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
 
-    if (field.signatureDataUrl) {
+    const trimCanvasToDataUrl = (srcCanvas) => {
+      try {
+        const w = srcCanvas.width;
+        const h = srcCanvas.height;
+        const data = srcCanvas.getContext('2d').getImageData(0, 0, w, h).data;
+        let minX = w, minY = h, maxX = -1, maxY = -1;
+        for (let y = 0; y < h; y++) {
+          for (let x = 0; x < w; x++) {
+            if (data[(y * w + x) * 4 + 3] > 10) {
+              if (x < minX) minX = x;
+              if (x > maxX) maxX = x;
+              if (y < minY) minY = y;
+              if (y > maxY) maxY = y;
+            }
+          }
+        }
+        if (maxX < minX || maxY < minY) return srcCanvas.toDataURL('image/png');
+        const pad = 8;
+        const cx = Math.max(0, minX - pad);
+        const cy = Math.max(0, minY - pad);
+        const cw = Math.min(w - cx, (maxX - minX + 1) + pad * 2);
+        const ch = Math.min(h - cy, (maxY - minY + 1) + pad * 2);
+        const trimmed = document.createElement('canvas');
+        trimmed.width = cw;
+        trimmed.height = ch;
+        trimmed.getContext('2d').drawImage(srcCanvas, cx, cy, cw, ch, 0, 0, cw, ch);
+        return trimmed.toDataURL('image/png');
+      } catch (_) {
+        return srcCanvas.toDataURL('image/png');
+      }
+    };
+
+    const drawSavedUrlOnCanvas = (dataUrl) => {
+      if (!dataUrl) return;
       const img = new Image();
-      img.onload = () => ctx.drawImage(img, 0, 0);
-      img.src = field.signatureDataUrl;
-    }
+      img.onload = () => {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        const scale = Math.min((canvas.width - 24) / Math.max(1, img.width), (canvas.height - 24) / Math.max(1, img.height), 1);
+        const dw = img.width * scale;
+        const dh = img.height * scale;
+        ctx.drawImage(img, (canvas.width - dw) / 2, (canvas.height - dh) / 2, dw, dh);
+      };
+      img.src = dataUrl;
+    };
+
+    if (field.signatureDataUrl) drawSavedUrlOnCanvas(field.signatureDataUrl);
 
     let drawing = false;
     let hasMoved = false;
@@ -2400,13 +2481,19 @@
       if (!drawing) return;
       drawing = false;
       if (!hasMoved) return; // Ignore accidental single tap without dragging!
-      field.signatureDataUrl = canvas.toDataURL('image/png');
+      field.signatureDataUrl = trimCanvasToDataUrl(canvas);
       state.lastSignatureDataUrl = field.signatureDataUrl;
+      document.querySelectorAll('.reuse-drawn-sig-btn').forEach(b => {
+        if (b.dataset.fieldId !== field.id) b.classList.remove('hidden');
+      });
       card.classList.add('is-filled');
       updateProgress();
     };
     canvas.addEventListener('pointerup', finishStroke);
     canvas.addEventListener('pointercancel', finishStroke);
+
+    const drawBtnRow = document.createElement('div');
+    drawBtnRow.className = 'reuse-row';
 
     const clearCanvasBtn = document.createElement('button');
     clearCanvasBtn.type = 'button';
@@ -2420,8 +2507,26 @@
       announce('Cleared drawn signature');
     });
 
-    drawWrap.appendChild(canvas);
-    drawWrap.appendChild(clearCanvasBtn);
+    const reuseDrawnBtn = document.createElement('button');
+    reuseDrawnBtn.type = 'button';
+    reuseDrawnBtn.className = 'action-btn secondary small-btn reuse-drawn-sig-btn' + (state.lastSignatureDataUrl && !field.signatureDataUrl ? '' : ' hidden');
+    reuseDrawnBtn.dataset.fieldId = field.id;
+    reuseDrawnBtn.textContent = 'Reuse Drawn Signature';
+    reuseDrawnBtn.addEventListener('click', () => {
+      if (!state.lastSignatureDataUrl) return;
+      field.signatureDataUrl = state.lastSignatureDataUrl;
+      drawSavedUrlOnCanvas(field.signatureDataUrl);
+      reuseDrawnBtn.classList.add('hidden');
+      card.classList.add('is-filled');
+      updateProgress();
+      announce('Applied your saved drawn signature');
+    });
+
+    drawBtnRow.appendChild(clearCanvasBtn);
+    drawBtnRow.appendChild(reuseDrawnBtn);
+    canvasFrame.appendChild(canvas);
+    drawWrap.appendChild(canvasFrame);
+    drawWrap.appendChild(drawBtnRow);
 
     const syncSigTabs = () => {
       const isType = field.signatureMode === 'type';
@@ -2591,6 +2696,10 @@
     if (fieldType === 'email') {
       if (str.length < 4) return { text: '', status: '' };
       if (/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(str)) return { text: '\u2713 Email looks good.', status: 'ok' };
+      // Don't yell invalid mid-word before the user even types '@' unless they left the field!
+      if (!str.includes('@') && document.activeElement && document.activeElement.type === 'email') {
+        return { text: '', status: '' };
+      }
       return { text: 'Make sure your email includes @ and a domain (like .com).', status: 'warn' };
     }
 
@@ -2749,7 +2858,7 @@
       els.docTitleHeading.focus();
       announce('Returned to editing document');
     });
-    els.clearAllBtn.addEventListener('click', clearAndReset);
+    els.clearAllBtn.addEventListener('click', confirmClearAndReset);
 
     document.querySelectorAll('[data-preview-mode]').forEach(btn => {
       btn.addEventListener('click', () => {
@@ -2764,6 +2873,9 @@
         els.previewPagesHost.classList.toggle('preview-fit-width', state.previewFitWidth);
         els.previewFitBtn.setAttribute('aria-pressed', state.previewFitWidth ? 'true' : 'false');
         els.previewFitBtn.textContent = state.previewFitWidth ? 'Actual Zoom' : 'Fit Width';
+        if (els.previewZoomLabel) {
+          els.previewZoomLabel.textContent = state.previewFitWidth ? 'Fit' : Math.round(state.previewZoom * 100) + '%';
+        }
         announce(state.previewFitWidth ? 'Preview set to Fit Width' : `Preview zoom ${Math.round(state.previewZoom * 100)} percent`);
       });
     }
@@ -3105,7 +3217,12 @@
 
   function safeBaseName() {
     const raw = (state.docModel && state.docModel.fileName)
-      ? state.docModel.fileName.replace(/\.pdf$/i, '').replace(/[<>:"/\\|?*\x00-\x1F]+/g, ' ').replace(/\s+/g, ' ').trim()
+      ? state.docModel.fileName
+          .replace(/\.pdf$/i, '')
+          .replace(/[\u202A-\u202E\u2066-\u2069\u200E\u200F]/g, '')
+          .replace(/[<>:"/\\|?*\x00-\x1F]+/g, ' ')
+          .replace(/\s+/g, ' ')
+          .trim()
       : '';
     return (raw || 'document').slice(0, 120).trim() || 'document';
   }
@@ -3162,20 +3279,25 @@
     const blob = new Blob([state.filledBytes], { type: 'application/pdf' });
     const url = registerBlobUrl(blob, 15000);
     const baseName = safeBaseName();
+    const outName = `${baseName}-filled.pdf`;
     const a = document.createElement('a');
     a.href = url;
-    a.download = `${baseName}-filled.pdf`;
+    a.download = outName;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
-    announce(`Downloaded ${baseName}-filled.pdf`);
+    if (els.downloadSuccessBanner) {
+      els.downloadSuccessBanner.textContent = `\u2713 Saved "${outName}" to your Downloads folder! You can now attach it to an email or print it (your original blank PDF was not changed).`;
+      els.downloadSuccessBanner.classList.remove('hidden');
+    }
+    announce(`Saved ${outName} to your Downloads folder`);
   }
 
   async function renderFilledPreview() {
     if (!state.filledBytes) return;
     state.previewRenderToken += 1;
     const myToken = state.previewRenderToken;
-    els.previewZoomLabel.textContent = Math.round(state.previewZoom * 100) + '%';
+    els.previewZoomLabel.textContent = state.previewFitWidth ? 'Fit' : Math.round(state.previewZoom * 100) + '%';
     const host = els.previewPagesHost;
     host.innerHTML = '<p class="muted-note">Rendering preview pages...</p>';
 
@@ -3193,18 +3315,24 @@
       for (let p = 1; p <= pdfDoc.numPages; p++) {
         if (myToken !== state.previewRenderToken) return;
         const page = await pdfDoc.getPage(p);
-        const viewport = page.getViewport({ scale: state.previewZoom });
+        let viewport = page.getViewport({ scale: state.previewZoom });
+        const maxAxis = Math.max(viewport.width, viewport.height);
+        if (maxAxis > 4096) {
+          viewport = page.getViewport({ scale: state.previewZoom * (4096 / maxAxis) });
+        }
 
         const frame = document.createElement('div');
         frame.className = 'preview-page-frame';
+        frame.setAttribute('tabindex', '0');
         const lbl = document.createElement('p');
         lbl.className = 'preview-page-label';
         lbl.textContent = `Page ${p} of ${pdfDoc.numPages}`;
         frame.appendChild(lbl);
 
         const canvas = document.createElement('canvas');
-        canvas.width = viewport.width;
-        canvas.height = viewport.height;
+        canvas.width = Math.round(viewport.width);
+        canvas.height = Math.round(viewport.height);
+        canvas.setAttribute('role', 'img');
         canvas.setAttribute('aria-label', `Preview of filled PDF page ${p}`);
         const ctx = canvas.getContext('2d');
         await page.render({ canvasContext: ctx, viewport }).promise;
@@ -3224,12 +3352,26 @@
     }
   }
 
+  function confirmClearAndReset() {
+    if (state.docModel) {
+      const filledCount = getVisibleFields().filter(isFieldFilled).length;
+      if (filledCount > 0) {
+        const ok = window.confirm(`Clear all ${filledCount} entered ${filledCount === 1 ? 'answer' : 'answers'} and start over? Make sure you have already downloaded your filled PDF.`);
+        if (!ok) return;
+      }
+    }
+    clearAndReset();
+  }
+
   function clearAndReset() {
     stopSpeaking();
     state.loadToken += 1;
     state.previewRenderToken += 1;
     state.isPreparingPreview = false;
     cleanupAllBlobsAndPrintFrames();
+    if (state.docModel && Array.isArray(state.docModel.fields)) {
+      state.docModel.fields.forEach(f => { f.value = ''; f.signatureDataUrl = ''; });
+    }
     zeroSensitiveMemoryBuffers();
 
     state.docModel = null;
@@ -3241,6 +3383,11 @@
     state.lastFocusedFieldId = '';
     state.lastSignatureText = '';
     state.lastSignatureDataUrl = '';
+    if (els.downloadSuccessBanner) {
+      els.downloadSuccessBanner.textContent = '';
+      els.downloadSuccessBanner.classList.add('hidden');
+    }
+    if (els.xfaNotice) els.xfaNotice.classList.add('hidden');
     if (els.toggleReading) els.toggleReading.checked = true;
     if (els.formOptionsDrawer) els.formOptionsDrawer.classList.add('hidden');
     if (els.toggleFormOptionsBtn) els.toggleFormOptionsBtn.setAttribute('aria-expanded', 'false');
@@ -3550,8 +3697,10 @@
       externalHosts = extSet.size;
     } catch (_) {}
 
-    auditBox.classList.add('is-offline');
-    auditBox.textContent = `\u2713 Live Browser Network Audit: External domains contacted = ${externalHosts} · Third-party trackers = 0 · Browser lock = connect-src 'none'`;
+    auditBox.classList.toggle('is-offline', externalHosts === 0);
+    auditBox.textContent = externalHosts === 0
+      ? `\u2713 Safety Check Passed: 0 outside websites contacted · 0 trackers · Browser upload lock ON (connect-src 'none')`
+      : `Heads up: ${externalHosts} external host(s) seen by your browser (often caused by a browser extension). Read & Fill itself sends zero data online.`;
   }
 
   function initModalsAndConfig() {
@@ -3601,9 +3750,12 @@
       if (step3Nudge) step3Nudge.classList.remove('hidden');
     }
 
+    let dialogReturnFocusEl = null;
+
     const openDialog = (id) => {
       const dlg = $(id);
       if (!dlg) return;
+      dialogReturnFocusEl = document.activeElement;
       if (id === 'modal-privacy') updateLiveNetworkAudit();
       if (typeof dlg.showModal === 'function') dlg.showModal();
       else dlg.setAttribute('open', 'open');
@@ -3612,12 +3764,22 @@
       if (heading) heading.focus();
     };
 
+    const restoreDialogFocus = () => {
+      if (dialogReturnFocusEl && dialogReturnFocusEl.isConnected && dialogReturnFocusEl.offsetParent !== null) {
+        try { dialogReturnFocusEl.focus({ preventScroll: true }); } catch (_) {}
+      }
+      dialogReturnFocusEl = null;
+    };
+
     const closeDialog = (id) => {
       const dlg = $(id);
       if (!dlg) return;
       stopSpeaking();
       if (typeof dlg.close === 'function') dlg.close();
-      else dlg.removeAttribute('open');
+      else {
+        dlg.removeAttribute('open');
+        restoreDialogFocus();
+      }
     };
 
     ['open-privacy-badge-btn', 'open-privacy-from-upload-btn', 'footer-privacy-btn'].forEach(id => {
@@ -3640,7 +3802,10 @@
     });
 
     document.querySelectorAll('dialog.a11y-dialog').forEach(dlg => {
-      dlg.addEventListener('close', () => stopSpeaking());
+      dlg.addEventListener('close', () => {
+        stopSpeaking();
+        restoreDialogFocus();
+      });
       dlg.addEventListener('click', (e) => {
         if (e.target === dlg && e.detail > 0) {
           const rect = dlg.getBoundingClientRect();
@@ -3686,6 +3851,7 @@
         els.toggleHoverSpeech.checked = false;
         if (els.voiceSelect) els.voiceSelect.value = '';
         clearPrefsBtn.textContent = 'Display Settings Reset';
+        announce('Display settings reset to High-Contrast Large default');
         setTimeout(() => { clearPrefsBtn.textContent = 'Reset Saved Display Settings'; }, 2500);
       });
     }
@@ -3755,6 +3921,26 @@
       installBtns.forEach(b => b.classList.add('hidden'));
       announce('Read and Fill installed as an offline app on your device.');
     });
+
+    // Clear sensitive document state if user leaves page or returns via browser back/forward cache (shared-PC safety)
+    window.addEventListener('pagehide', () => {
+      if (state.docModel) clearAndReset();
+    });
+    window.addEventListener('pageshow', (e) => {
+      if (e.persisted && state.docModel) clearAndReset();
+    });
+
+    // OS "Open with -> Read & Fill" support when installed as an offline PWA (Windows/Mac/ChromeOS)
+    if ('launchQueue' in window && typeof window.launchQueue.setConsumer === 'function') {
+      window.launchQueue.setConsumer(async (launchParams) => {
+        if (!launchParams || !launchParams.files || !launchParams.files.length) return;
+        try {
+          const handle = launchParams.files[0];
+          const file = await handle.getFile();
+          if (file) loadUploadedFile(file);
+        } catch (_) {}
+      });
+    }
   }
 
   function truncate(str, max) {

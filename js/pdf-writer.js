@@ -46,6 +46,22 @@ window.ClearFormWriter = (function () {
 
     const inkColor = rgb(0.05, 0.12, 0.32);
 
+    // Strip active PDF actions/scripts (/OpenAction, /AA, /Names->/JavaScript) for safety on Save & Print
+    try {
+      const { PDFName, PDFDict } = window.PDFLib;
+      if (pdfDoc.catalog) {
+        pdfDoc.catalog.delete(PDFName.of('OpenAction'));
+        pdfDoc.catalog.delete(PDFName.of('AA'));
+        const names = pdfDoc.catalog.lookupMaybe(PDFName.of('Names'), PDFDict);
+        if (names) names.delete(PDFName.of('JavaScript'));
+      }
+      pages.forEach(p => {
+        try { p.node.delete(PDFName.of('AA')); } catch (_) {}
+      });
+    } catch (_) {}
+
+    const dirtyAcroNames = new Set();
+
     for (const field of docModel.fields) {
       const isDrawSigMode = field.fieldType === 'signature' && field.signatureMode === 'draw';
       const hasDrawnSig = isDrawSigMode && Boolean(field.signatureDataUrl);
@@ -57,19 +73,25 @@ window.ClearFormWriter = (function () {
         const changed = val !== field.initialValue || hasDrawnSig;
         if (isEmpty && !changed) continue;
         await fillAcroField(pdfDoc, form, pages, field, val, hasDrawnSig, regularFont, sigFont, inkColor);
+        if (!hasDrawnSig && field.acroSubtype !== 'signature') dirtyAcroNames.add(field.acroName);
       } else {
         if (isEmpty && !hasDrawnSig) continue;
         await fillFlatField(pdfDoc, pages, field, val, hasDrawnSig, regularFont, boldFont, sigFont, inkColor);
       }
     }
 
-    if (form) {
-      try {
-        form.updateFieldAppearances(regularFont);
-      } catch (_) {}
+    if (form && dirtyAcroNames.size > 0) {
+      for (const name of dirtyAcroNames) {
+        try {
+          const f = form.getField(name);
+          if (f && typeof f.defaultUpdateAppearances === 'function') {
+            f.defaultUpdateAppearances(regularFont);
+          }
+        } catch (_) {}
+      }
     }
 
-    return await pdfDoc.save();
+    return await pdfDoc.save({ updateFieldAppearances: false });
   }
 
   async function fillAcroField(pdfDoc, form, pages, field, val, hasDrawnSig, regularFont, sigFont, inkColor) {
@@ -243,7 +265,9 @@ window.ClearFormWriter = (function () {
 
       const png = await pdfDoc.embedPng(bytes);
       const dims = png.scale(1);
-      const scale = Math.min(maxWidth / dims.width, maxHeight / dims.height);
+      const availW = Math.max(12, maxWidth - 8);
+      const availH = Math.max(12, maxHeight - 2);
+      const scale = Math.min(availW / dims.width, availH / dims.height);
       const drawW = dims.width * scale;
       const drawH = dims.height * scale;
 

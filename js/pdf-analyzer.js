@@ -56,15 +56,21 @@ window.ClearFormAnalyzer = (function () {
     const bytesForPdfLib = new Uint8Array(arrayBuffer.slice(0));
     const bytesForPdfJs = new Uint8Array(arrayBuffer.slice(0));
 
-    // Load with pdf-lib (to inspect AcroForms & detect encryption)
+    // Load with pdf-lib (to inspect AcroForms, XFA, & detect encryption)
     let pdfLibDoc = null;
     let acroFieldsRaw = [];
     let isEncrypted = false;
+    let hasXfa = false;
     try {
       pdfLibDoc = await window.PDFLib.PDFDocument.load(bytesForPdfLib, {
         ignoreEncryption: true
       });
       isEncrypted = Boolean(pdfLibDoc.isEncrypted);
+      try {
+        const { PDFName, PDFDict } = window.PDFLib;
+        const acroDict = pdfLibDoc.catalog.lookupMaybe(PDFName.of('AcroForm'), PDFDict);
+        if (acroDict && acroDict.has(PDFName.of('XFA'))) hasXfa = true;
+      } catch (_) {}
       try {
         const form = pdfLibDoc.getForm();
         acroFieldsRaw = form.getFields();
@@ -73,6 +79,8 @@ window.ClearFormAnalyzer = (function () {
       }
     } catch (err) {
       throw new Error('Could not open this PDF file. It may be corrupted or strongly password-protected.');
+    } finally {
+      try { bytesForPdfLib.fill(0); } catch (_) {}
     }
 
     // Load with PDF.js (using fake/in-page worker if loaded via file://)
@@ -216,6 +224,7 @@ window.ClearFormAnalyzer = (function () {
       pdfType,
       pdfTypeLabel,
       isEncrypted,
+      hasXfa,
       numPages,
       pages,
       items: allItems,
@@ -317,9 +326,13 @@ window.ClearFormAnalyzer = (function () {
       if (p.ref) pageRefMap.set(p.ref.toString(), idx);
     });
 
-    const { PDFName, PDFString, PDFHexString, PDFTextField, PDFCheckBox, PDFRadioGroup, PDFDropdown, PDFOptionList, PDFSignature } = window.PDFLib;
+    const { PDFName, PDFString, PDFHexString, PDFDict, PDFTextField, PDFCheckBox, PDFRadioGroup, PDFDropdown, PDFOptionList, PDFSignature } = window.PDFLib;
 
     fields.forEach(field => {
+      try {
+        if (typeof field.isReadOnly === 'function' && field.isReadOnly()) return;
+      } catch (_) {}
+
       const rawName = field.getName();
       let tooltip = '';
       try {
@@ -332,9 +345,17 @@ window.ClearFormAnalyzer = (function () {
       const widgets = field.acroField.getWidgets();
       if (!widgets || !widgets.length) return;
 
+      // Skip Hidden (0x2) / NoView (0x20) / zero-area widgets
+      const firstWidget = widgets[0];
+      try {
+        const flags = firstWidget.getFlags ? firstWidget.getFlags() : 0;
+        if ((flags & 2) || (flags & 32)) return;
+      } catch (_) {}
+      const rectCheck = firstWidget.getRectangle();
+      if (!rectCheck || rectCheck.width < 2 || rectCheck.height < 2) return;
+
       // Determine page index from first widget (resolving PDFRef via pdfDoc.context.lookup!)
       let pageIndex = 0;
-      const firstWidget = widgets[0];
       try {
         const pRef = firstWidget.P();
         if (pRef && pageRefMap.has(pRef.toString())) {
@@ -389,6 +410,13 @@ window.ClearFormAnalyzer = (function () {
         try { isMultiline = field.isMultiline(); } catch (_) { isMultiline = false; }
         try { maxLength = field.getMaxLength() || null; } catch (_) { maxLength = null; }
       } else if (PDFSignature && field instanceof PDFSignature) {
+        // Never overwrite an already-cryptographically-signed signature field (/V with /ByteRange or /Contents)
+        try {
+          const sigVal = field.acroField.dict.lookupMaybe(PDFName.of('V'), PDFDict);
+          if (sigVal && (sigVal.has(PDFName.of('ByteRange')) || sigVal.has(PDFName.of('Contents')))) {
+            return;
+          }
+        } catch (_) {}
         controlType = 'signature';
         acroSubtype = 'signature';
         initialValue = '';
@@ -805,19 +833,21 @@ window.ClearFormAnalyzer = (function () {
       // Ignore full-page horizontal rules
       if (vl.width > pageWidth * 0.88) return false;
 
-      // Check if text sits directly above this line (0 to 5pt above) overlapping > 55%
+      // Check if text sits directly above this line overlapping > 55% of the line's width
       for (const row of rows) {
         const dy = row.y - vl.y;
-        if (dy >= -1.5 && dy <= 5.5) {
+        if (dy >= -1.5 && dy <= Math.max(5.5, (row.fontSize || 11) * 0.45)) {
+          let totalOverlap = 0;
           for (const it of row.items) {
             const clean = it.str.replace(/[_\s]/g, '');
             if (!clean) continue;
             const overlapStart = Math.max(vl.x, it.x);
             const overlapEnd = Math.min(vl.x + vl.width, it.x + it.width);
             const overlap = Math.max(0, overlapEnd - overlapStart);
-            if (overlap > Math.min(vl.width, it.width) * 0.55) {
-              return false; // It's an underline beneath heading/body text!
-            }
+            totalOverlap += overlap;
+          }
+          if (totalOverlap > vl.width * 0.55) {
+            return false; // It's an underline beneath heading/body text!
           }
         }
       }
@@ -1244,7 +1274,7 @@ window.ClearFormAnalyzer = (function () {
     }
 
     // 2. Check for text checkbox symbols: ☐, □, ▢, ❍, [ ], [  ], [___]
-    const cbRegex = /([☐□▢❍]|\[\s*_*\s*\])/g;
+    const cbRegex = /([☐□▢❍]|\[[ _]{0,12}\])/g;
     if (!cbRegex.test(row.fullText)) return [];
 
     // Reconstruct character-level tokens with approximate X positions
@@ -1261,13 +1291,13 @@ window.ClearFormAnalyzer = (function () {
 
         // Extract label after this checkbox symbol (stopping before next checkbox or underscore blank)
         const restInItem = str.slice(match.index + match[0].length);
-        const nextMatchInItem = restInItem.search(/[☐□▢❍]|\[\s*_*\s*\]|_{3,}/);
+        const nextMatchInItem = restInItem.search(/[☐□▢❍]|\[[ _]{0,12}\]|_{3,}/);
         let label = nextMatchInItem >= 0 ? restInItem.slice(0, nextMatchInItem) : restInItem;
 
         if (nextMatchInItem < 0) {
           for (let k = idx + 1; k < row.items.length; k++) {
             const nxtStr = row.items[k].str;
-            const nPos = nxtStr.search(/[☐□▢❍]|\[\s*_*\s*\]|_{3,}/);
+            const nPos = nxtStr.search(/[☐□▢❍]|\[[ _]{0,12}\]|_{3,}/);
             if (nPos >= 0) {
               label += ' ' + nxtStr.slice(0, nPos);
               break;
@@ -1604,6 +1634,17 @@ window.ClearFormAnalyzer = (function () {
         hint: baseControlType === 'checkbox' ? 'Check or uncheck this box.' : 'Choose an option.',
         placeholder: '',
         autocomplete: 'off',
+        officeUse
+      };
+    }
+
+    if (isMultiline) {
+      return {
+        fieldType: 'textarea',
+        hint: 'Multi-line text box.',
+        placeholder: '',
+        autocomplete: 'off',
+        sensitive: true,
         officeUse
       };
     }
