@@ -200,7 +200,7 @@ body {
 .top-bar {
   background: var(--surface);
   border-bottom: var(--border-w) solid var(--border);
-  padding: 18px 20px;
+  padding: 12px 20px;
 }
 
 .top-bar-inner {
@@ -492,7 +492,7 @@ html.dyslexia-friendly .big-select {
 /* Step Navigation */
 .step-nav {
   max-width: 960px;
-  margin: 18px auto 0;
+  margin: 12px auto 0;
   padding: 0 20px;
 }
 
@@ -547,7 +547,7 @@ html.dyslexia-friendly .big-select {
 /* Main Container */
 .main-container {
   max-width: 960px;
-  margin: 22px auto 60px;
+  margin: 14px auto 48px;
   padding: 0 20px;
 }
 
@@ -1664,9 +1664,67 @@ html.theme-white-black .sig-canvas {
 }
 
 @media (max-width: 640px) {
+  .top-bar {
+    padding: 10px 12px;
+  }
+  .top-bar-inner {
+    gap: 10px;
+  }
+  .brand-row {
+    gap: 10px;
+  }
+  .brand-mark-img {
+    width: 44px;
+    height: 44px;
+  }
+  .brand-title {
+    font-size: 1.15rem;
+  }
+  .brand-subtitle {
+    font-size: 0.72rem;
+  }
+  .top-right-controls {
+    gap: 8px;
+  }
+  .top-right-controls .action-btn.small-btn,
+  .privacy-pill-btn {
+    min-height: 44px;
+    padding: 6px 12px;
+    font-size: 0.72rem;
+  }
+  .step-nav {
+    margin-top: 10px;
+  }
+  .step-list {
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+  .step-item {
+    flex: 1 1 0;
+    flex-direction: column;
+    text-align: center;
+    gap: 4px;
+    padding: 8px 6px;
+    font-size: 0.68rem;
+    line-height: 1.2;
+  }
+  .step-num {
+    width: 26px;
+    height: 26px;
+    font-size: 0.75rem;
+  }
   .main-container,
   .step-nav {
     padding: 0 12px;
+  }
+  .main-container {
+    margin: 12px auto 40px;
+  }
+  .section-heading {
+    font-size: 1.25rem;
+  }
+  .drop-zone {
+    padding: 20px 14px;
   }
   .hero-card,
   .doc-header-card,
