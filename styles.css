@@ -15,6 +15,10 @@
 }
 
 /* Text Size Scales */
+html.size-standard {
+  --base-font: 17px;
+  --input-font: 19px;
+}
 html.size-large {
   --base-font: 22px;
   --input-font: 26px;
@@ -315,7 +319,31 @@ body.speech-dock-open {
 }
 
 body.speech-dock-open .floating-next-btn {
-  bottom: 104px;
+  display: none;
+}
+
+/* Dyslexia-Friendly Reading Comfort Mode (100% local CSS, zero external fonts) */
+html.dyslexia-friendly body {
+  font-family: Verdana, "Segoe UI", Tahoma, Arial, sans-serif;
+  letter-spacing: 0.055em;
+  word-spacing: 0.18em;
+  line-height: 1.85;
+}
+
+html.dyslexia-friendly .reading-paragraph,
+html.dyslexia-friendly .reading-bullet li,
+html.dyslexia-friendly .lead-text,
+html.dyslexia-friendly .field-hint,
+html.dyslexia-friendly .signing-statement-box p {
+  max-width: 62ch;
+  line-height: 1.9;
+}
+
+html.dyslexia-friendly .big-input,
+html.dyslexia-friendly .big-textarea,
+html.dyslexia-friendly .big-select {
+  letter-spacing: 0.05em;
+  word-spacing: 0.14em;
 }
 
 .speech-status-label {
@@ -1648,7 +1676,7 @@ body.speech-dock-open .floating-next-btn {
     font-size: 0.8rem;
   }
   body.speech-dock-open .floating-next-btn {
-    bottom: 146px;
+    display: none;
   }
   .focus-nav-bottom {
     flex-direction: column-reverse;
@@ -1665,6 +1693,12 @@ body.speech-dock-open .floating-next-btn {
   }
 }
 
-html.size-massive .speech-bar {
-  font-size: 22px;
+html.size-massive .speech-bar .speech-status-label {
+  font-size: 18px;
+}
+
+html.size-massive .speech-bar .action-btn.small-btn {
+  font-size: 16px;
+  min-height: 44px;
+  padding: 8px 12px;
 }
