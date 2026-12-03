@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en" class="theme-yellow-black size-large">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'">
+  <meta name="theme-color" content="#000000">
+  <link rel="canonical" href="https://readandfill.com/accessible-pdf-reader">
+  <meta name="description" content="How to read and fill inaccessible PDFs with NVDA, JAWS, VoiceOver, or screen magnification. Free, 100% private in-browser tool with WCAG AAA themes and zero uploads.">
+  <meta property="og:type" content="article">
+  <meta property="og:url" content="https://readandfill.com/accessible-pdf-reader">
+  <meta property="og:title" content="Accessible PDF Reader & Form Filler for Screen Readers & Low Vision — Read & Fill">
+  <meta property="og:description" content="Turn flat, hard-to-read PDFs into large-print, high-contrast, NVDA/JAWS/VoiceOver-friendly forms right inside your browser with zero uploads.">
+  <meta property="og:image" content="https://readandfill.com/icons/logo-rf-512.png">
+  <title>Accessible PDF Reader &amp; Form Filler for Screen Readers &amp; Low Vision — Read &amp; Fill</title>
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/logo-rf-192.png">
+  <link rel="apple-touch-icon" href="icons/logo-rf-192.png">
+  <link rel="stylesheet" href="styles.css?v=11">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    "mainEntity": [
+      {
+        "@type": "Question",
+        "name": "Can I fill out a non-fillable PDF with NVDA, JAWS, or VoiceOver?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Yes. Read & Fill detects blank lines, checkboxes, split dates, and signature lines on digital flat PDFs and turns them into standard HTML text boxes, checkboxes, and radio buttons that work smoothly with NVDA, JAWS, and VoiceOver."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "Does Read & Fill talk over my screen reader?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "No. Built-in mouse hover speech is turned off by default, decorative arrow icons are hidden from screen readers, and you can navigate directly with NVDA or VoiceOver without two voices speaking at once."
+        }
+      }
+    ]
+  }
+  </script>
+</head>
+<body>
+  <a href="#main-content" class="skip-link">Skip to main content</a>
+
+  <header class="top-bar" role="banner">
+    <div class="top-bar-inner">
+      <div class="brand-row">
+        <a href="/" class="brand brand-home-link">
+          <img class="brand-mark-img" src="icons/logo-rf-192.png" alt="" aria-hidden="true" width="60" height="60">
+          <div>
+            <p class="brand-title">Read &amp; Fill</p>
+            <p class="brand-subtitle">Accessible PDF Reader &amp; Form Filler</p>
+          </div>
+        </a>
+        <div class="top-right-controls">
+          <a href="/" class="action-btn primary small-btn">Open PDF Tool</a>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main id="main-content" class="main-container" tabindex="-1">
+    <article class="hero-card guide-article">
+      <h1 class="section-heading">Accessible PDF Reader &amp; Form Filler for Blind and Low-Vision Users</h1>
+      <p class="lead-text">
+        Most medical packets, therapy forms, leases, and government PDFs are built for sighted eyes on paper—not for NVDA, JAWS, VoiceOver, or screen magnifiers. <strong>Read &amp; Fill</strong> turns digital PDFs into clean, single-column, large-print HTML forms right inside your browser and saves your answers straight back onto the original PDF.
+      </p>
+
+      <div class="guide-cta-row">
+        <a href="/" class="action-btn primary large-cta">Open Your PDF in Read &amp; Fill</a>
+      </div>
+
+      <h2>Why regular PDF editors fail screen-reader and low-vision users</h2>
+      <ul class="clean-list">
+        <li><strong>Flat "blank-line" PDFs aren't real forms:</strong> Clinics and offices constantly email PDFs with typed underscores (<code>__________</code>) instead of real form fields. Adobe Acrobat forces you to drag tiny text boxes with a mouse.</li>
+        <li><strong>Blinding white pages &amp; horizontal scrolling:</strong> Zooming a standard PDF to 300% means endless left-right panning and harsh glare.</li>
+        <li><strong>Signing blind:</strong> Most tools drop you on a signature line without telling you what agreement you are actually signing.</li>
+      </ul>
+
+      <h2>How Read &amp; Fill fixes this</h2>
+      <ul class="clean-list">
+        <li><strong>Native HTML form controls:</strong> Automatically detects both interactive AcroForm PDFs and flat blank-line PDFs, converting lines, checkboxes, split dates, and signature fields into standard keyboard-accessible controls.</li>
+        <li><strong>Built for NVDA, JAWS, and VoiceOver:</strong> Clean headings (<code>H</code>), form inputs (<code>E</code>, <code>X</code>, <code>R</code>/<code>A</code>, <code>C</code>), named <em>Skip optional section</em> buttons, floating <strong>Jump to Next Fillable Field</strong> (<code>Alt + J</code>), and hover speech off by default so nothing talks over your screen reader.</li>
+        <li><strong>Blind-safe signing &amp; review:</strong> Every signature card includes a <strong>Read What You Are Signing Aloud</strong> button, plus a large-print Step 3 answer review with digit-by-digit spoken readback and an <strong>Empty Fields</strong> checker.</li>
+        <li><strong>WCAG AAA high-contrast themes:</strong> Yellow on Black, White on Black, Black on White, and Low-Glare Cream—plus Windows High Contrast support and a Dark Mode PDF preview that still downloads normal black-on-white paper for the recipient.</li>
+        <li><strong>Save accessible copies anytime:</strong> Export any PDF into a standalone offline high-contrast <code>.html</code> or plain <code>.txt</code> document for easy reading later.</li>
+      </ul>
+
+      <h2>100% private for medical and financial paperwork</h2>
+      <p>
+        Your PDF never leaves your computer or phone. Read &amp; Fill enforces <code>connect-src 'none'</code> in your browser, uses on-device speech voices only, requires no account, and keeps working even if you turn on Airplane Mode.
+      </p>
+
+      <div class="guide-cta-row">
+        <a href="/" class="action-btn primary large-cta">Try Read &amp; Fill Free (No Account Needed)</a>
+      </div>
+    </article>
+  </main>
+
+  <footer class="app-footer" role="contentinfo">
+    <p>Read &amp; Fill runs 100% offline in your browser. Zero tracking, zero cloud storage, zero accounts.</p>
+    <p class="footer-contact">
+      Accessibility feedback or questions: <a class="inline-link" href="mailto:hello@readandfill.com">hello@readandfill.com</a>
+    </p>
+    <nav class="footer-guides" aria-label="Guides">
+      <a class="inline-link" href="/">Home</a> &middot;
+      <a class="inline-link" href="/accessible-pdf-reader">Accessible PDF Guide</a> &middot;
+      <a class="inline-link" href="/private-pdf-filler">Private Offline PDF Filler</a> &middot;
+      <a class="inline-link" href="/dyslexia-pdf-reader">Dyslexia-Friendly PDF Reader</a>
+    </nav>
+  </footer>
+</body>
+</html>
