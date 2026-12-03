@@ -139,6 +139,7 @@
     bottomSaveDesc: $('bottom-save-desc'),
     bottomExportHtmlBtn: $('bottom-export-html-btn'),
     previewPdfBtn: $('preview-pdf-btn'),
+    floatingNextFieldBtn: $('floating-next-field-btn'),
 
     saveSummaryText: $('save-summary-text'),
     downloadAgainBtn: $('download-again-btn'),
@@ -181,6 +182,21 @@
     state.announceTimer = setTimeout(() => {
       els.srAnnouncer.textContent = message;
     }, 60);
+  }
+
+  function setButtonTextWithArrow(btn, labelText, arrowChar, position = 'end') {
+    if (!btn) return;
+    btn.textContent = '';
+    const arrowSpan = document.createElement('span');
+    arrowSpan.setAttribute('aria-hidden', 'true');
+    arrowSpan.textContent = arrowChar;
+    if (position === 'start') {
+      btn.appendChild(arrowSpan);
+      btn.appendChild(document.createTextNode(' ' + labelText));
+    } else {
+      btn.appendChild(document.createTextNode(labelText + ' '));
+      btn.appendChild(arrowSpan);
+    }
   }
 
   function getScrollBehavior() {
@@ -669,6 +685,11 @@
       else el.removeAttribute('aria-current');
     });
 
+    if (els.floatingNextFieldBtn) {
+      const showFloat = stepNumber === 2 && state.viewMode === 'all' && Boolean(state.docModel) && getVisibleFields().length > 0;
+      els.floatingNextFieldBtn.classList.toggle('hidden', !showFloat);
+    }
+
     window.scrollTo({ top: 0, behavior: getScrollBehavior() });
   }
 
@@ -841,6 +862,7 @@
     if (els.readWholeTopBtn) els.readWholeTopBtn.addEventListener('click', readWholeDocumentAloud);
     els.jumpFirstFieldBtn.addEventListener('click', jumpToFirstFillableField);
     els.jumpNextSectionBtn.addEventListener('click', jumpToNextFillableSection);
+    if (els.floatingNextFieldBtn) els.floatingNextFieldBtn.addEventListener('click', jumpToNextFillableField);
     if (els.focusNextReadingBtn) els.focusNextReadingBtn.addEventListener('click', jumpToNextReadingSection);
     els.focusNextSectionBtn.addEventListener('click', jumpToNextFillableSection);
 
@@ -906,6 +928,10 @@
     // Hide top-bar "Next Fillable Section" when Focus Mode already displays it directly above the card
     if (els.jumpNextSectionBtn) els.jumpNextSectionBtn.classList.toggle('hidden', hideFormChrome || isFocus);
     if (els.jumpFirstFieldBtn) els.jumpFirstFieldBtn.classList.toggle('hidden', hideFormChrome);
+    if (els.floatingNextFieldBtn) {
+      const onStep2 = !els.viewForm.classList.contains('hidden');
+      els.floatingNextFieldBtn.classList.toggle('hidden', !onStep2 || hideFormChrome || !isAll);
+    }
 
     // Adapt bottom card cleanly for Reading-Only vs Form-Filling users
     if (els.bottomSaveHeading && els.bottomSaveDesc && els.bottomExportHtmlBtn) {
@@ -941,7 +967,7 @@
 
     if (visibleFields.length > 0) {
       const first = visibleFields[0];
-      els.jumpFirstFieldBtn.textContent = `Start Filling (Page ${first.pageNum}: ${truncate(first.label, 18)}) \u2193`;
+      setButtonTextWithArrow(els.jumpFirstFieldBtn, `Start Filling (Page ${first.pageNum}: ${truncate(first.label, 18)})`, '\u2193');
     }
 
     if (els.encryptedNotice) {
@@ -1145,9 +1171,74 @@
     announce('No reading sections are currently visible.');
   }
 
+  function jumpToNextFillableField() {
+    if (!state.docModel) return;
+    if (state.viewMode === 'focus') {
+      jumpToNextUnfilledFocusItem();
+      return;
+    }
+    if (state.viewMode === 'read-only') {
+      state.viewMode = 'all';
+      syncModeButtons();
+      renderWholeFormView();
+    }
+    const visible = getVisibleFields();
+    if (!visible.length) return;
+
+    // 1. If currently inside a field card, jump to the next fillable field after it (preferring unfilled)
+    const activeCard = document.activeElement && document.activeElement.closest ? document.activeElement.closest('.field-card') : null;
+    if (activeCard && activeCard.id && activeCard.id.startsWith('card_whole_')) {
+      const activeId = activeCard.id.slice('card_whole_'.length);
+      const curIdx = visible.findIndex(f => f.id === activeId);
+      if (curIdx >= 0) {
+        for (let i = curIdx + 1; i < visible.length; i++) {
+          if (!isFieldFilled(visible[i])) {
+            focusWholeFormField(visible[i].id);
+            announce(`Moved to ${visible[i].section ? visible[i].section + ', ' : ''}${visible[i].label}`);
+            return;
+          }
+        }
+        if (curIdx + 1 < visible.length) {
+          const nxt = visible[curIdx + 1];
+          focusWholeFormField(nxt.id);
+          announce(`Moved to ${nxt.section ? nxt.section + ', ' : ''}${nxt.label}`);
+          return;
+        }
+      }
+    }
+
+    // 2. Otherwise (user has been scrolling through reading blocks), find first fillable field below current viewport top
+    const thresholdY = Math.min(220, Math.round(window.innerHeight * 0.28));
+    let firstBelowAny = null;
+    let firstBelowUnfilled = null;
+    for (const f of visible) {
+      const card = document.getElementById('card_whole_' + f.id);
+      if (!card) continue;
+      const rect = card.getBoundingClientRect();
+      if (rect.top > thresholdY) {
+        if (!firstBelowAny) firstBelowAny = f;
+        if (!isFieldFilled(f) && !firstBelowUnfilled) {
+          firstBelowUnfilled = f;
+          break;
+        }
+      }
+    }
+
+    const chosen = firstBelowUnfilled || firstBelowAny || visible.find(f => !isFieldFilled(f));
+    if (chosen) {
+      focusWholeFormField(chosen.id);
+      announce(`Moved to ${chosen.section ? chosen.section + ', ' : ''}${chosen.label}`);
+    } else {
+      els.previewPdfBtn.scrollIntoView({ behavior: getScrollBehavior(), block: 'center' });
+      els.previewPdfBtn.focus();
+      announce('All fields are filled. Ready to review and save.');
+    }
+  }
+
   function skipOptionalSection(pageNum, sectionName) {
     if (!state.docModel) return;
     const keyToSkip = `${pageNum}::${sectionName || ''}`;
+    const cleanName = (sectionName || 'optional section').replace(/\s*\(optional\)\s*/ig, '').trim();
 
     if (state.viewMode === 'focus') {
       const items = getFocusItems();
@@ -1156,6 +1247,8 @@
         if (it.kind === 'field' && `${it.pageNum}::${it.section || ''}` === keyToSkip) continue;
         state.focusIndex = i;
         renderFocusView(true);
+        const dest = it.kind === 'field' ? (it.section ? `${it.section}, ${it.label}` : it.label) : `Page ${it.pageNum} reading section`;
+        announce(`Skipped ${cleanName}. Moved to ${dest}.`);
         return;
       }
       openReviewAndPreview();
@@ -1167,22 +1260,29 @@
         if (k === keyToSkip) seenSection = true;
         else if (seenSection) {
           focusWholeFormField(f.id);
+          announce(`Skipped ${cleanName}. Moved to ${f.section ? f.section + ', ' : ''}${f.label}.`);
           return;
         }
       }
       els.previewPdfBtn.scrollIntoView({ behavior: getScrollBehavior(), block: 'center' });
       els.previewPdfBtn.focus();
+      announce(`Skipped ${cleanName}. Ready to review and save.`);
     }
   }
 
   function findFocusableInsideCard(card) {
     if (!card) return null;
-    // Prefer checked radio if it's a radio group
+    // 1. Prefer checked radio if it's a radio group
     const checkedRadio = card.querySelector('input[type="radio"]:checked');
     if (checkedRadio && checkedRadio.offsetParent !== null) return checkedRadio;
-    // Otherwise pick the first VISIBLE interactive control (skips hidden typed signature input in draw mode!)
-    const candidates = card.querySelectorAll('input, select, textarea, canvas[tabindex="0"], button');
-    for (const el of candidates) {
+    // 2. Always prefer the actual fillable input control FIRST (never stop on a helper button!)
+    const inputs = card.querySelectorAll('input, select, textarea, canvas[tabindex="0"]');
+    for (const el of inputs) {
+      if (el.offsetParent !== null && !el.disabled) return el;
+    }
+    // 3. Fallback to button only if the card contains no visible input control
+    const buttons = card.querySelectorAll('button');
+    for (const el of buttons) {
       if (el.offsetParent !== null && !el.disabled) return el;
     }
     return null;
@@ -1315,6 +1415,7 @@
       card.appendChild(banner);
 
       const renderedSkipSections = new Set();
+      let lastFieldSectionKey = null;
 
       for (const item of page.items) {
         if (item.kind === 'heading') {
@@ -1322,6 +1423,7 @@
           const hasOptionalFieldsUnder = !isReadOnlyMode && pageFields.some(f => f.section === item.text && f.sectionOptional);
           if (hasOptionalFieldsUnder && !renderedSkipSections.has(item.text)) {
             renderedSkipSections.add(item.text);
+            const cleanSec = item.text.replace(/\s*\(optional\)\s*/ig, '').trim();
             const row = document.createElement('div');
             row.className = 'section-subhead-row';
             const sh = document.createElement('h4');
@@ -1331,7 +1433,7 @@
             const skipBtn = document.createElement('button');
             skipBtn.type = 'button';
             skipBtn.className = 'action-btn secondary small-btn';
-            skipBtn.textContent = 'Skip This Optional Section \u2192';
+            setButtonTextWithArrow(skipBtn, `Skip optional section: ${cleanSec}`, '\u2192');
             skipBtn.addEventListener('click', () => skipOptionalSection(page.pageNum, item.text));
             row.appendChild(skipBtn);
             card.appendChild(row);
@@ -1343,11 +1445,14 @@
           }
         } else if (item.kind === 'reading') {
           if (!state.showReading && !isReadOnlyMode) continue;
-          card.appendChild(buildReadingElement(item, page.pageNum));
+          card.appendChild(buildReadingElement(item, page.pageNum, isReadOnlyMode));
         } else if (item.kind === 'field') {
           if (isReadOnlyMode) continue;
           if (state.hideOfficeUse && item.officeUse) continue;
-          card.appendChild(buildFieldElement(item, false));
+          const secKey = `${page.pageNum}::${item.section || ''}`;
+          const isNewSection = secKey !== lastFieldSectionKey;
+          lastFieldSectionKey = secKey;
+          card.appendChild(buildFieldElement(item, false, isNewSection));
         }
       }
 
@@ -1395,7 +1500,7 @@
     els.focusPrevBtn.disabled = state.focusIndex === 0;
     els.focusNextBtn.disabled = false; // Always restore Next button after any empty state!
     const isLast = state.focusIndex === items.length - 1;
-    els.focusNextBtn.textContent = isLast ? 'Review & Preview PDF \u2192' : 'Next \u2192';
+    setButtonTextWithArrow(els.focusNextBtn, isLast ? 'Review & Preview PDF' : 'Next', '\u2192');
 
     let speakSummary = '';
 
@@ -1508,7 +1613,23 @@
   /* ------------------------------------------------------------------------
      Reusable Reading & Smart Form Field Builders
      ------------------------------------------------------------------------ */
-  function buildReadingElement(block, pageNum) {
+  function getSigningReadText(field) {
+    if (field.signingStatement) return field.signingStatement;
+    if (!state.docModel) return '';
+    const page = state.docModel.pages.find(p => p.pageNum === field.pageNum);
+    if (!page) return '';
+    const collected = [];
+    for (const item of page.items) {
+      if (item.kind === 'field' && item.id === field.id) break;
+      if (item.kind === 'reading') {
+        if (item.isList) collected.push(...item.bullets);
+        else collected.push(...item.paragraphs);
+      }
+    }
+    return collected.slice(-4).join(' ').trim();
+  }
+
+  function buildReadingElement(block, pageNum, showReadBtn = false) {
     const wrap = document.createElement('div');
     wrap.className = 'reading-block';
 
@@ -1519,14 +1640,16 @@
     tag.textContent = `Page ${pageNum} · Information to Read`;
     header.appendChild(tag);
 
-    const plainText = block.isList ? block.bullets.join('. ') : block.paragraphs.join(' ');
-    const readBtn = document.createElement('button');
-    readBtn.type = 'button';
-    readBtn.className = 'action-btn secondary small-btn';
-    readBtn.textContent = 'Read Aloud';
-    readBtn.setAttribute('aria-label', `Read Aloud — Page ${pageNum} text`);
-    readBtn.addEventListener('click', () => speakLong(plainText));
-    header.appendChild(readBtn);
+    if (showReadBtn) {
+      const plainText = block.isList ? block.bullets.join('. ') : block.paragraphs.join(' ');
+      const readBtn = document.createElement('button');
+      readBtn.type = 'button';
+      readBtn.className = 'action-btn secondary small-btn';
+      readBtn.textContent = 'Read Aloud';
+      readBtn.setAttribute('aria-label', `Read Aloud — Page ${pageNum} text`);
+      readBtn.addEventListener('click', () => speakLong(plainText));
+      header.appendChild(readBtn);
+    }
     wrap.appendChild(header);
 
     if (block.isList) {
@@ -1550,7 +1673,7 @@
     return wrap;
   }
 
-  function buildFieldElement(field, isFocusMode) {
+  function buildFieldElement(field, isFocusMode, isNewSection = true) {
     const card = document.createElement('div');
     card.className = 'field-card';
     card.id = (isFocusMode ? 'card_focus_' : 'card_whole_') + field.id;
@@ -1564,16 +1687,17 @@
     const fbId = inputId + '_fb';
 
     if (isFocusMode && field.sectionOptional && field.section) {
+      const cleanSec = field.section.replace(/\s*\(optional\)\s*/ig, '').trim();
       const skipBanner = document.createElement('div');
       skipBanner.className = 'skip-section-banner';
       const span = document.createElement('span');
-      span.textContent = `Optional Section: ${field.section}`;
+      span.textContent = `Optional Section: ${cleanSec}`;
       skipBanner.appendChild(span);
 
       const skipBtn = document.createElement('button');
       skipBtn.type = 'button';
       skipBtn.className = 'action-btn secondary small-btn';
-      skipBtn.textContent = 'Skip This Optional Section \u2192';
+      setButtonTextWithArrow(skipBtn, `Skip optional section: ${cleanSec}`, '\u2192');
       skipBtn.addEventListener('click', () => skipOptionalSection(field.pageNum, field.section));
       skipBanner.appendChild(skipBtn);
       card.appendChild(skipBanner);
@@ -1612,36 +1736,40 @@
     }
     if (badgeRow.children.length) ctxWrap.appendChild(badgeRow);
     topRow.appendChild(ctxWrap);
-
-    const speakBtn = document.createElement('button');
-    speakBtn.type = 'button';
-    speakBtn.className = 'action-btn secondary small-btn';
-    speakBtn.textContent = 'Read Field';
-    speakBtn.setAttribute('aria-label', `Read Field — Page ${field.pageNum} ${field.label}`);
-    speakBtn.addEventListener('click', () => {
-      const valSpeak = isFieldFilled(field) ? `Current answer: ${formatSpokenAnswer(field)}.` : 'Currently empty.';
-      const stmt = field.signingStatement ? `Statement: ${field.signingStatement}. ` : '';
-      speakLong(`${field.section ? field.section + '. ' : ''}${field.label}. ${stmt}${field.hint || ''} ${valSpeak}`, { focusControls: false });
-    });
-    topRow.appendChild(speakBtn);
     card.appendChild(topRow);
 
-    if (field.signingStatement) {
+    const signingReadText = field.fieldType === 'signature' ? getSigningReadText(field) : (field.signingStatement || '');
+    if (field.signingStatement || (field.fieldType === 'signature' && signingReadText)) {
       const stmtBox = document.createElement('div');
       stmtBox.className = 'signing-statement-box';
       stmtBox.id = stmtId;
+
+      const stmtHeader = document.createElement('div');
+      stmtHeader.className = 'signing-statement-header';
       const stTitle = document.createElement('p');
       stTitle.className = 'signing-statement-title';
       stTitle.textContent = 'What you are signing:';
-      const stText = document.createElement('p');
-      stText.style.margin = '0';
-      stText.textContent = field.signingStatement;
-      stmtBox.appendChild(stTitle);
-      stmtBox.appendChild(stText);
+      stmtHeader.appendChild(stTitle);
+
+      const readSigBtn = document.createElement('button');
+      readSigBtn.type = 'button';
+      readSigBtn.className = 'action-btn secondary small-btn';
+      readSigBtn.textContent = 'Read What You Are Signing Aloud';
+      readSigBtn.addEventListener('click', () => speakLong(signingReadText));
+      stmtHeader.appendChild(readSigBtn);
+      stmtBox.appendChild(stmtHeader);
+
+      if (field.signingStatement) {
+        const stText = document.createElement('p');
+        stText.style.margin = '0';
+        stText.textContent = field.signingStatement;
+        stmtBox.appendChild(stText);
+      }
       card.appendChild(stmtBox);
     }
 
-    const describedIds = [ctxId];
+    const describedIds = [];
+    if (isFocusMode || isNewSection) describedIds.push(ctxId);
     if (field.signingStatement) describedIds.push(stmtId);
     if (field.hint) describedIds.push(hintId);
 
@@ -1702,7 +1830,7 @@
       if (res.status === 'warn') input.setAttribute('aria-invalid', 'true');
       else input.removeAttribute('aria-invalid');
       if (announceTransitions && (res.status === 'ok' || res.status === 'warn') && res.text !== lastAnnounced) {
-        announce(res.text);
+        announce(res.status === 'ok' ? 'Looks good' : res.text);
         lastAnnounced = res.text;
       } else if (!res.status) {
         lastAnnounced = '';
@@ -2813,7 +2941,7 @@
     els.docTitleHeading.textContent = 'Document';
     els.pdfTypeBadge.textContent = 'PDF Detected';
     els.pdfStatsBadge.textContent = '0 fields';
-    els.jumpFirstFieldBtn.textContent = 'Start Filling Form \u2193';
+    setButtonTextWithArrow(els.jumpFirstFieldBtn, 'Start Filling Form', '\u2193');
     els.progressText.textContent = '0 of 0 fields filled';
     els.progressPercent.textContent = '0%';
     els.progressFill.style.width = '0%';
@@ -2871,6 +2999,11 @@
       if (dialogOpen) return;
 
       if (!els.viewForm.classList.contains('hidden')) {
+        if (e.altKey && (e.key === 'j' || e.key === 'J')) {
+          e.preventDefault();
+          jumpToNextFillableField();
+          return;
+        }
         if (e.altKey && (e.key === 'n' || e.key === 'N')) {
           e.preventDefault();
           jumpToNextFillableSection();
