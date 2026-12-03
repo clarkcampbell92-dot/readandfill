@@ -16,9 +16,9 @@ window.ClearFormWriter = (function () {
       .replace(/\u2026/g, '...')
       .replace(/\u00A0/g, ' ');
     if (preserveNewlines) {
-      s = s.replace(/\r\n/g, '\n').replace(/[^\x0A\x20-\x7E\xA0-\xFF]/g, ' ');
+      s = s.replace(/\r\n/g, '\n').replace(/[^\x0A\x20-\x7E\xA0-\xFF\u20AC]/g, ' ');
     } else {
-      s = s.replace(/[^\x20-\x7E\xA0-\xFF]/g, ' ');
+      s = s.replace(/[^\x20-\x7E\xA0-\xFF\u20AC]/g, ' ');
     }
     return s;
   }

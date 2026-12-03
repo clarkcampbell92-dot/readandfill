@@ -1964,7 +1964,9 @@
     input.setAttribute('spellcheck', enableSpellcheck ? 'true' : 'false');
     if (!isMultiline) {
       input.type = field.fieldType === 'email' ? 'email' : 'text';
-      if (['phone', 'zip', 'card', 'cvv', 'date', 'expdate'].includes(field.fieldType)) {
+      if (field.fieldType === 'phone') {
+        input.setAttribute('inputmode', 'tel');
+      } else if (['card', 'cvv', 'date', 'expdate'].includes(field.fieldType)) {
         input.setAttribute('inputmode', 'numeric');
       }
     }
@@ -1998,8 +2000,10 @@
       const selStart = typeof input.selectionStart === 'number' ? input.selectionStart : rawVal.length;
       const formatted = formatSmartValue(rawVal, field.fieldType);
       if (formatted !== rawVal) {
-        // Preserve cursor position when editing digits mid-field (phone, date, card, ZIP)
-        const isNumericFormatted = ['phone', 'date', 'expdate', 'card', 'cvv', 'zip'].includes(field.fieldType);
+        // Preserve cursor position when editing digits mid-field (phone, date, card, numeric ZIP)
+        const isNumericFormatted = ['date', 'expdate', 'card', 'cvv'].includes(field.fieldType)
+          || (field.fieldType === 'phone' && !rawVal.trim().startsWith('+') && rawVal.replace(/\D/g, '').length <= 11)
+          || (field.fieldType === 'zip' && !/[a-zA-Z]/.test(rawVal));
         const charsBefore = isNumericFormatted
           ? rawVal.slice(0, selStart).replace(/\D/g, '').length
           : selStart;
@@ -2464,7 +2468,13 @@
       return `${digits.slice(0, 2)}/${digits.slice(2)}`;
     }
     if (fieldType === 'phone') {
-      let digits = raw.replace(/\D/g, '');
+      const trimmed = raw.trim();
+      const allDigits = trimmed.replace(/\D/g, '');
+      // Preserve international phone numbers (+44, +49, or >10 digits not US +1) cleanly!
+      if (trimmed.startsWith('+') || (allDigits.length > 10 && !(allDigits.length === 11 && allDigits.startsWith('1')))) {
+        return raw.replace(/[^\d+\s\-().]/g, '').slice(0, 22);
+      }
+      let digits = allDigits;
       if (digits.length === 11 && digits.startsWith('1')) digits = digits.slice(1);
       digits = digits.slice(0, 10);
       if (digits.length <= 3) return digits;
@@ -2477,6 +2487,10 @@
     }
     if (fieldType === 'cvv') return raw.replace(/\D/g, '').slice(0, 4);
     if (fieldType === 'zip') {
+      // Allow UK / Canadian / international alphanumeric postal codes (e.g., SW1A 1AA, K1A 0B1)!
+      if (/[a-zA-Z]/.test(raw)) {
+        return raw.replace(/[^a-zA-Z0-9\s-]/g, '').toUpperCase().slice(0, 12);
+      }
       const digits = raw.replace(/\D/g, '').slice(0, 9);
       if (digits.length <= 5) return digits;
       return `${digits.slice(0, 5)}-${digits.slice(5)}`;
@@ -2517,20 +2531,26 @@
 
     if (fieldType === 'date') {
       const digits = str.replace(/\D/g, '');
-      if (digits.length < 8) return { text: `${8 - digits.length} more digits for MM/DD/YYYY.`, status: '' };
-      const [mm, dd, yyyy] = str.split('/').map(Number);
+      if (digits.length < 8) return { text: `${8 - digits.length} more digits for date (MM/DD/YYYY or DD/MM/YYYY).`, status: '' };
+      const [p1, p2, yyyy] = str.split('/').map(Number);
       const curYear = new Date().getFullYear();
-      const dt = new Date(yyyy, mm - 1, dd);
-      const isRealCalendarDate = dt.getFullYear() === yyyy && dt.getMonth() === (mm - 1) && dt.getDate() === dd;
-      if (mm < 1 || mm > 12 || dd < 1 || dd > 31 || !isRealCalendarDate) {
-        return { text: 'Double-check that date—that calendar day does not exist (MM/DD/YYYY).', status: 'warn' };
+      const checkCal = (m, d, y) => {
+        if (m < 1 || m > 12 || d < 1 || d > 31) return false;
+        const dt = new Date(y, m - 1, d);
+        return dt.getFullYear() === y && dt.getMonth() === (m - 1) && dt.getDate() === d;
+      };
+      const isMDY = checkCal(p1, p2, yyyy);
+      const isDMY = !isMDY && checkCal(p2, p1, yyyy);
+      if (!isMDY && !isDMY) {
+        return { text: 'Double-check that date—that calendar day does not exist.', status: 'warn' };
       }
+      const fmtHint = isDMY ? ' (DD/MM/YYYY)' : '';
       if (field.isBirthDate) {
         if (yyyy < 1900 || yyyy > curYear) return { text: 'Double-check birth year.', status: 'warn' };
-        return { text: '\u2713 Birth date looks good.', status: 'ok' };
+        return { text: `\u2713 Birth date looks good${fmtHint}.`, status: 'ok' };
       }
       if (yyyy < 1950 || yyyy > curYear + 10) return { text: 'Double-check the 4-digit year.', status: 'warn' };
-      return { text: '\u2713 Date looks good.', status: 'ok' };
+      return { text: `\u2713 Date looks good${fmtHint}.`, status: 'ok' };
     }
 
     if (fieldType === 'expdate') {
@@ -2563,8 +2583,9 @@
 
     if (fieldType === 'phone') {
       const len = str.replace(/\D/g, '').length;
-      if (len === 10) return { text: '\u2713 Phone number looks good.', status: 'ok' };
-      return { text: `${10 - len} digits left for a 10-digit phone number.`, status: '' };
+      if (str.startsWith('+') && len >= 7 && len <= 15) return { text: '\u2713 Phone number looks good.', status: 'ok' };
+      if (len >= 10 && len <= 15) return { text: '\u2713 Phone number looks good.', status: 'ok' };
+      return { text: `${10 - len} digits left for a 10-digit phone number (or start with + for international).`, status: '' };
     }
 
     if (fieldType === 'email') {
@@ -2574,9 +2595,15 @@
     }
 
     if (fieldType === 'zip') {
+      if (/[a-zA-Z]/.test(str)) {
+        const clean = str.replace(/[^a-zA-Z0-9]/g, '');
+        if (clean.length >= 4 && clean.length <= 10) return { text: '\u2713 Postal code looks good.', status: 'ok' };
+        return { text: 'Keep typing your postal code.', status: '' };
+      }
       const len = str.replace(/\D/g, '').length;
-      if (len === 5 || len === 9) return { text: '\u2713 ZIP code looks good.', status: 'ok' };
-      if (len < 5) return { text: `${5 - len} digits left for a 5-digit ZIP code.`, status: '' };
+      if (len === 5 || len === 9) return { text: '\u2713 ZIP / postal code looks good.', status: 'ok' };
+      if (len === 4) return { text: '\u2713 Postal code looks good (or add 1 more digit for US ZIP).', status: 'ok' };
+      if (len < 4) return { text: `${5 - len} digits left for a 5-digit ZIP code.`, status: '' };
       return { text: `${9 - len} more digits for a 9-digit ZIP+4 code.`, status: '' };
     }
 
