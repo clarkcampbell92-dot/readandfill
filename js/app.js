@@ -9,7 +9,7 @@
   'use strict';
 
   const VALID_THEMES = new Set(['theme-yellow-black', 'theme-white-black', 'theme-black-white', 'theme-cream']);
-  const VALID_SIZES = new Set(['size-large', 'size-xlarge', 'size-huge', 'size-massive']);
+  const VALID_SIZES = new Set(['size-standard', 'size-large', 'size-xlarge', 'size-huge', 'size-massive']);
   const VALID_PREVIEWS = new Set(['preview-dark', 'preview-yellow', 'preview-normal']);
 
   const US_STATES = new Set([
@@ -28,6 +28,7 @@
     hideOfficeUse: true,
     autoReadFocus: false,
     hoverSpeechEnabled: false,
+    dyslexiaFriendly: false,
     voiceRate: 1.0,
     selectedVoiceURI: '',
     isLongSpeechActive: false,
@@ -35,6 +36,7 @@
     speechChunks: [],
     speechChunkIndex: 0,
     speechModalTriggerBtn: null,
+    speechReturnFocusEl: null,
     activeUtterance: null,
     speechStartTimer: null,
     focusIndex: 0,
@@ -64,6 +66,9 @@
     voiceSelect: $('voice-select'),
     testVoiceBtn: $('test-voice-btn'),
     toggleHoverSpeech: $('toggle-hover-speech'),
+    toggleDyslexiaMode: $('toggle-dyslexia-mode'),
+    presetHighContrastBtn: $('preset-high-contrast-btn'),
+    presetStandardLightBtn: $('preset-standard-light-btn'),
 
     speechBar: $('speech-bar'),
     speechStatusLabel: $('speech-status-label'),
@@ -226,6 +231,7 @@
       const savedSpeed = readMigratedPref('readandfill_speed', 'clearform_speed');
       const savedVoice = readMigratedPref('readandfill_voice', 'clearform_voice');
       const savedHover = localStorage.getItem('readandfill_hover_speech');
+      const savedDyslexia = localStorage.getItem('readandfill_dyslexia');
       const savedPreview = localStorage.getItem('readandfill_preview_contrast');
 
       if (savedTheme && VALID_THEMES.has(savedTheme)) applyTheme(savedTheme, false);
@@ -238,6 +244,8 @@
 
       state.hoverSpeechEnabled = savedHover === 'true';
       els.toggleHoverSpeech.checked = state.hoverSpeechEnabled;
+
+      applyDyslexiaMode(savedDyslexia === 'true', false);
 
       if (savedPreview && VALID_PREVIEWS.has(savedPreview)) {
         applyPreviewContrast(savedPreview, false);
@@ -274,6 +282,15 @@
     });
     if (save) {
       try { localStorage.setItem('readandfill_size', sizeClass); } catch (_) {}
+    }
+  }
+
+  function applyDyslexiaMode(enabled, save = true) {
+    state.dyslexiaFriendly = Boolean(enabled);
+    document.documentElement.classList.toggle('dyslexia-friendly', state.dyslexiaFriendly);
+    if (els.toggleDyslexiaMode) els.toggleDyslexiaMode.checked = state.dyslexiaFriendly;
+    if (save) {
+      try { localStorage.setItem('readandfill_dyslexia', String(state.dyslexiaFriendly)); } catch (_) {}
     }
   }
 
@@ -398,6 +415,31 @@
       speakLong('Hello! This is how Read and Fill will read your documents aloud using an on-device voice.', { focusControls: false });
     });
 
+    if (els.toggleDyslexiaMode) {
+      els.toggleDyslexiaMode.addEventListener('change', () => {
+        applyDyslexiaMode(els.toggleDyslexiaMode.checked, true);
+        announce(state.dyslexiaFriendly ? 'Dyslexia-friendly reading spacing turned on' : 'Dyslexia-friendly reading spacing turned off');
+      });
+    }
+
+    if (els.presetHighContrastBtn) {
+      els.presetHighContrastBtn.addEventListener('click', () => {
+        applyTheme('theme-yellow-black', true);
+        applySize('size-large', true);
+        applyPreviewContrast('preview-dark', true);
+        announce('Switched to High-Contrast Large view');
+      });
+    }
+
+    if (els.presetStandardLightBtn) {
+      els.presetStandardLightBtn.addEventListener('click', () => {
+        applyTheme('theme-black-white', true);
+        applySize('size-standard', true);
+        applyPreviewContrast('preview-normal', true);
+        announce('Switched to Standard Light view');
+      });
+    }
+
     els.toggleHoverSpeech.addEventListener('change', () => {
       state.hoverSpeechEnabled = els.toggleHoverSpeech.checked;
       try { localStorage.setItem('readandfill_hover_speech', String(state.hoverSpeechEnabled)); } catch (_) {}
@@ -408,7 +450,7 @@
     els.pauseSpeechBtn.addEventListener('click', togglePauseSpeech);
     if (els.forwardSpeechBtn) els.forwardSpeechBtn.addEventListener('click', () => seekSpeechSeconds(15));
     els.stopSpeechBtn.addEventListener('click', () => {
-      stopSpeaking();
+      stopSpeaking(true);
       announce('Stopped reading aloud');
     });
   }
@@ -469,7 +511,10 @@
 
   function speakLong(text, opts = {}) {
     if (!('speechSynthesis' in window) || !text) return;
-    stopSpeaking();
+    const prevFocus = document.activeElement;
+    const shouldSaveFocus = prevFocus && prevFocus !== document.body && (!els.speechBar || !els.speechBar.contains(prevFocus));
+    stopSpeaking(false);
+    if (shouldSaveFocus) state.speechReturnFocusEl = prevFocus;
 
     const chunks = splitIntoSpeechChunks(text);
     if (!chunks.length) return;
@@ -522,7 +567,7 @@
         if (mySession !== state.speechSessionId || state.isSpeechPaused) return;
         state.speechChunkIndex += 1;
         if (state.speechChunkIndex >= state.speechChunks.length) {
-          stopSpeaking();
+          stopSpeaking(true);
         } else {
           speakCurrent();
         }
@@ -595,7 +640,9 @@
     }
   }
 
-  function stopSpeaking() {
+  function stopSpeaking(restoreFocus = false) {
+    const focusWasInSpeechBar = Boolean(els.speechBar && document.activeElement && els.speechBar.contains(document.activeElement));
+    const returnEl = state.speechReturnFocusEl;
     state.speechSessionId += 1;
     clearTimeout(state.speechStartTimer);
     if ('speechSynthesis' in window) {
@@ -610,7 +657,12 @@
     state.isSpeechPaused = false;
     state.speechChunks = [];
     state.speechChunkIndex = 0;
+    state.speechReturnFocusEl = null;
     updateSpeechBarUI();
+
+    if (restoreFocus && focusWasInSpeechBar && returnEl && returnEl.isConnected && !document.querySelector('dialog[open]')) {
+      try { returnEl.focus({ preventScroll: true }); } catch (_) {}
+    }
   }
 
   function updateSpeechBarUI() {
@@ -1151,6 +1203,21 @@
     } else {
       const starts = getFillableSectionStarts();
       if (!starts.length) return;
+      const activeCard = document.activeElement && document.activeElement.closest ? document.activeElement.closest('.field-card') : null;
+      if (activeCard && activeCard.id && activeCard.id.startsWith('card_whole_')) {
+        const activeId = activeCard.id.slice('card_whole_'.length);
+        const visible = getVisibleFields();
+        const curField = visible.find(f => f.id === activeId);
+        if (curField) {
+          const curKey = `${curField.pageNum}::${curField.section || ''}`;
+          const curStartIdx = starts.findIndex(s => s.key === curKey);
+          if (curStartIdx >= 0) {
+            state.lastSectionJumpIndex = (curStartIdx + 1) % starts.length;
+            focusWholeFormField(starts[state.lastSectionJumpIndex].field.id);
+            return;
+          }
+        }
+      }
       state.lastSectionJumpIndex = (state.lastSectionJumpIndex + 1) % starts.length;
       focusWholeFormField(starts[state.lastSectionJumpIndex].field.id);
     }
@@ -1742,7 +1809,6 @@
     if (field.signingStatement || (field.fieldType === 'signature' && signingReadText)) {
       const stmtBox = document.createElement('div');
       stmtBox.className = 'signing-statement-box';
-      stmtBox.id = stmtId;
 
       const stmtHeader = document.createElement('div');
       stmtHeader.className = 'signing-statement-header';
@@ -1761,6 +1827,7 @@
 
       if (field.signingStatement) {
         const stText = document.createElement('p');
+        stText.id = stmtId;
         stText.style.margin = '0';
         stText.textContent = field.signingStatement;
         stmtBox.appendChild(stText);
@@ -1808,7 +1875,8 @@
     input.id = inputId;
     input.className = isMultiline ? 'big-textarea' : 'big-input';
     input.setAttribute('autocomplete', 'off');
-    input.setAttribute('spellcheck', 'false');
+    const enableSpellcheck = isMultiline || field.fieldType === 'text';
+    input.setAttribute('spellcheck', enableSpellcheck ? 'true' : 'false');
     if (!isMultiline) {
       input.type = field.fieldType === 'email' ? 'email' : 'text';
       if (['phone', 'zip', 'card', 'cvv', 'date', 'expdate'].includes(field.fieldType)) {
@@ -2964,7 +3032,7 @@
 
       if (e.key === 'Escape' && state.isLongSpeechActive) {
         e.preventDefault();
-        stopSpeaking();
+        stopSpeaking(true);
         announce('Stopped reading aloud');
         return;
       }
@@ -3339,13 +3407,14 @@
     if (clearPrefsBtn) {
       clearPrefsBtn.addEventListener('click', () => {
         try {
-          ['readandfill_theme','readandfill_size','readandfill_speed','readandfill_voice','readandfill_hover_speech','readandfill_preview_contrast',
+          ['readandfill_theme','readandfill_size','readandfill_speed','readandfill_voice','readandfill_hover_speech','readandfill_dyslexia','readandfill_preview_contrast',
            'clearform_theme','clearform_size','clearform_speed','clearform_voice','clearform_hover_speech','clearform_preview_contrast'
           ].forEach(k => localStorage.removeItem(k));
         } catch (_) {}
         applyTheme('theme-yellow-black', false);
         applySize('size-large', false);
         applyVoiceSpeed(1.0, false);
+        applyDyslexiaMode(false, false);
         applyPreviewContrast('preview-dark', false);
         state.selectedVoiceURI = '';
         state.hoverSpeechEnabled = false;
