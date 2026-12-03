@@ -65,6 +65,7 @@
   const els = {
     srAnnouncer: $('sr-announcer'),
     toggleSettingsBtn: $('toggle-settings-btn'),
+    quickViewToggleBtn: $('quick-view-toggle-btn'),
     settingsDrawer: $('settings-drawer'),
     voiceSelect: $('voice-select'),
     testVoiceBtn: $('test-voice-btn'),
@@ -124,15 +125,20 @@
 
     encryptedNotice: $('encrypted-notice'),
     xfaNotice: $('xfa-notice'),
+    prefilledNotice: $('prefilled-notice'),
+    prefilledNoticeText: $('prefilled-notice-text'),
+    prefilledReviewBtn: $('prefilled-review-btn'),
+    prefilledCsvBtn: $('prefilled-csv-btn'),
     keyAlertHost: $('key-alert-host'),
     readerToolsPanel: $('reader-tools-panel'),
-    readWholeDocBtn: $('read-whole-doc-btn'),
     exportAccessibleHtmlBtn: $('export-accessible-html-btn'),
     exportPlainTextBtn: $('export-plain-text-btn'),
+    exportCsvBtn: $('export-csv-btn'),
     keyInfoPanel: $('key-info-panel'),
     keyInfoSummary: $('key-info-summary'),
     keyInfoBody: $('key-info-body'),
     scannedNotice: $('scanned-notice'),
+    scannedChooseOtherBtn: $('scanned-choose-other-btn'),
 
     wholeFormContainer: $('whole-form-container'),
     focusViewContainer: $('focus-view-container'),
@@ -160,6 +166,7 @@
     reviewFilterFilledBtn: $('review-filter-filled-btn'),
     reviewFilterEmptyBtn: $('review-filter-empty-btn'),
     readAllAnswersBtn: $('read-all-answers-btn'),
+    step3ExportCsvBtn: $('step3-export-csv-btn'),
     unsignedWarningBox: $('unsigned-warning-box'),
     answersReviewList: $('answers-review-list'),
     previewFitBtn: $('preview-fit-btn'),
@@ -276,6 +283,7 @@
     if (save) {
       try { localStorage.setItem('readandfill_theme', themeClass); } catch (_) {}
     }
+    syncQuickViewToggle();
   }
 
   function applySize(sizeClass, save = true) {
@@ -291,6 +299,17 @@
     if (save) {
       try { localStorage.setItem('readandfill_size', sizeClass); } catch (_) {}
     }
+    syncQuickViewToggle();
+  }
+
+  function syncQuickViewToggle() {
+    const btn = els.quickViewToggleBtn;
+    if (!btn) return;
+    const html = document.documentElement;
+    const isStandardLight = html.classList.contains('theme-black-white') && html.classList.contains('size-standard');
+    btn.textContent = isStandardLight ? 'High-Contrast' : 'Standard View';
+    btn.setAttribute('aria-pressed', isStandardLight ? 'true' : 'false');
+    btn.setAttribute('aria-label', isStandardLight ? 'Switch back to High-Contrast Large View' : 'Switch to Standard Light View');
   }
 
   function applyDyslexiaMode(enabled, save = true) {
@@ -398,6 +417,25 @@
         els.toggleSettingsBtn.setAttribute('aria-expanded', 'false');
         els.toggleSettingsBtn.focus();
         announce('Display and voice settings collapsed');
+      });
+    }
+
+    if (els.quickViewToggleBtn) {
+      syncQuickViewToggle();
+      els.quickViewToggleBtn.addEventListener('click', () => {
+        const html = document.documentElement;
+        const isStandardLight = html.classList.contains('theme-black-white') && html.classList.contains('size-standard');
+        if (isStandardLight) {
+          applyTheme('theme-yellow-black', true);
+          applySize('size-large', true);
+          applyPreviewContrast('preview-dark', true);
+          announce('Switched back to High-Contrast Large View');
+        } else {
+          applyTheme('theme-black-white', true);
+          applySize('size-standard', true);
+          applyPreviewContrast('preview-normal', true);
+          announce('Switched to Standard Light View');
+        }
       });
     }
 
@@ -1011,10 +1049,13 @@
     els.startOverBtn.addEventListener('click', confirmClearAndReset);
     els.previewPdfBtn.addEventListener('click', () => openReviewAndPreview());
 
-    if (els.readWholeDocBtn) els.readWholeDocBtn.addEventListener('click', readWholeDocumentAloud);
     if (els.exportAccessibleHtmlBtn) els.exportAccessibleHtmlBtn.addEventListener('click', downloadAccessibleHtml);
     if (els.bottomExportHtmlBtn) els.bottomExportHtmlBtn.addEventListener('click', downloadAccessibleHtml);
     if (els.exportPlainTextBtn) els.exportPlainTextBtn.addEventListener('click', downloadPlainText);
+    if (els.exportCsvBtn) els.exportCsvBtn.addEventListener('click', downloadAnswersCsv);
+    if (els.prefilledCsvBtn) els.prefilledCsvBtn.addEventListener('click', downloadAnswersCsv);
+    if (els.prefilledReviewBtn) els.prefilledReviewBtn.addEventListener('click', () => openReviewAndPreview());
+    if (els.scannedChooseOtherBtn) els.scannedChooseOtherBtn.addEventListener('click', () => clearAndReset());
   }
 
   function syncModeButtons() {
@@ -1046,7 +1087,13 @@
     if (els.focusNextUnfilledBtn) els.focusNextUnfilledBtn.classList.toggle('hidden', !hasFields);
     syncFloatingJumpVisibility();
 
-    // Adapt bottom card cleanly for Scanned vs Reading-Only vs Form-Filling users
+    // Adapt chrome cleanly for Scanned vs Reading-Only vs Form-Filling users
+    const modeToolbar = document.querySelector('.mode-toolbar');
+    if (modeToolbar) modeToolbar.classList.toggle('hidden', isScanned);
+    if (els.readWholeTopBtn) els.readWholeTopBtn.classList.toggle('hidden', isScanned);
+    if (els.readerToolsPanel) els.readerToolsPanel.classList.toggle('hidden', isScanned);
+    if (els.keyInfoPanel) els.keyInfoPanel.classList.toggle('hidden', isScanned);
+
     const bottomSaveCard = $('bottom-save-card');
     if (bottomSaveCard) bottomSaveCard.classList.toggle('hidden', isScanned);
     if (els.bottomSaveHeading && els.bottomSaveDesc && els.bottomExportHtmlBtn) {
@@ -1065,6 +1112,11 @@
   }
 
   function setViewMode(mode) {
+    if (mode === 'focus' && state.lastFocusedFieldId) {
+      const items = getFocusItems();
+      const idx = items.findIndex(it => it.kind === 'field' && it.id === state.lastFocusedFieldId);
+      if (idx >= 0) state.focusIndex = idx;
+    }
     state.viewMode = mode;
     syncModeButtons();
     renderActiveView();
@@ -1090,6 +1142,18 @@
     }
     if (els.xfaNotice) {
       els.xfaNotice.classList.toggle('hidden', !model.hasXfa);
+    }
+    if (els.prefilledNotice && els.prefilledNoticeText) {
+      const preFilledCount = visibleFields.filter(f => {
+        const iv = f.initialValue;
+        return iv === true || (typeof iv === 'string' && iv.trim().length > 0);
+      }).length;
+      if (preFilledCount > 0) {
+        els.prefilledNoticeText.textContent = `This PDF already contains ${preFilledCount} completed ${preFilledCount === 1 ? 'answer' : 'answers'}. Read them cleanly or export straight to Excel / CSV.`;
+        els.prefilledNotice.classList.remove('hidden');
+      } else {
+        els.prefilledNotice.classList.add('hidden');
+      }
     }
     els.scannedNotice.classList.toggle('hidden', model.pdfType !== 'scanned');
 
@@ -2210,7 +2274,6 @@
       radio.id = optId;
       radio.value = opt.value;
       radio.checked = field.value === opt.value;
-      if (describedIds && describedIds.length) radio.setAttribute('aria-describedby', describedIds.join(' '));
       radio.addEventListener('change', () => {
         field.value = opt.value;
         card.classList.toggle('is-filled', true);
@@ -2394,6 +2457,7 @@
     canvas.className = 'sig-canvas';
     canvas.width = 640;
     canvas.height = 180;
+    canvas.setAttribute('role', 'img');
     canvas.setAttribute('tabindex', '0');
     canvas.setAttribute('aria-label', 'Signature drawing pad. Use mouse or touch, or switch to Type Signature above.');
 
@@ -2719,6 +2783,9 @@
     if (fieldType === 'state') {
       if (str.length === 2) {
         if (US_STATES.has(str)) return { text: `\u2713 State looks good (${str}).`, status: 'ok' };
+        if (document.activeElement && document.activeElement.tagName === 'INPUT') {
+          return { text: '', status: '' };
+        }
         return { text: 'Double-check 2-letter US state abbreviation.', status: 'warn' };
       }
       if (str.length > 2) return { text: '\u2713 State entered.', status: 'ok' };
@@ -2838,6 +2905,7 @@
     if (els.sharePdfBtn) els.sharePdfBtn.addEventListener('click', triggerSharePdf);
     if (els.printPdfBtn) els.printPdfBtn.addEventListener('click', triggerPrintPdf);
     if (els.readAllAnswersBtn) els.readAllAnswersBtn.addEventListener('click', readAllAnswersAloud);
+    if (els.step3ExportCsvBtn) els.step3ExportCsvBtn.addEventListener('click', downloadAnswersCsv);
     if (els.reviewFilterFilledBtn) {
       els.reviewFilterFilledBtn.addEventListener('click', () => {
         state.reviewFilter = 'filled';
@@ -2908,6 +2976,10 @@
   async function openReviewAndPreview() {
     if (!state.originalBytes || !state.docModel || state.isPreparingPreview) return;
     clearFormError();
+    if (els.downloadSuccessBanner) {
+      els.downloadSuccessBanner.textContent = '';
+      els.downloadSuccessBanner.classList.add('hidden');
+    }
     state.isPreparingPreview = true;
     els.previewPdfBtn.disabled = true;
     const myLoadToken = state.loadToken;
@@ -3165,6 +3237,10 @@
         title: outName,
         files: [file]
       });
+      if (els.downloadSuccessBanner) {
+        els.downloadSuccessBanner.textContent = `\u2713 Shared "${outName}"! Your original blank PDF was not modified.`;
+        els.downloadSuccessBanner.classList.remove('hidden');
+      }
       announce(`Shared ${outName}`);
     } catch (err) {
       if (err && err.name === 'AbortError') return;
@@ -3231,6 +3307,17 @@
     if (!state.filledBytes) return;
     const blob = new Blob([state.filledBytes], { type: 'application/pdf' });
     const url = registerBlobUrl(blob, 0);
+
+    // Safari / iOS often prints blank from hidden 0x0 PDF iframes; open directly in a new tab there
+    const ua = navigator.userAgent || '';
+    const isSafariOrIos = (/Safari/i.test(ua) && !/Chrome|Chromium|Edg|Android/i.test(ua)) || /iPhone|iPad|iPod/i.test(ua);
+    if (isSafariOrIos) {
+      window.open(url, '_blank', 'noopener,noreferrer');
+      announce('Opened your filled PDF in a new tab so you can print it cleanly');
+      const t = setTimeout(() => { revokeTrackedBlobUrl(url); state.activeCleanupTimers.delete(t); }, 240000);
+      state.activeCleanupTimers.add(t);
+      return;
+    }
 
     const iframe = document.createElement('iframe');
     iframe.setAttribute('aria-hidden', 'true');
@@ -3405,6 +3492,14 @@
     els.uploadError.textContent = '';
     els.uploadError.classList.add('hidden');
     clearFormError();
+    if (els.encryptedNotice) els.encryptedNotice.classList.add('hidden');
+    if (els.xfaNotice) els.xfaNotice.classList.add('hidden');
+    if (els.scannedNotice) els.scannedNotice.classList.add('hidden');
+    if (els.prefilledNotice) els.prefilledNotice.classList.add('hidden');
+    if (els.downloadSuccessBanner) {
+      els.downloadSuccessBanner.textContent = '';
+      els.downloadSuccessBanner.classList.add('hidden');
+    }
 
     els.wholeFormContainer.innerHTML = '';
     els.focusCardHost.innerHTML = '';
@@ -3449,6 +3544,26 @@
         return;
       }
 
+      // Escape closes open Settings or More Options drawers when speech isn't active and no modal is open
+      if (e.key === 'Escape' && !dialogOpen) {
+        if (els.settingsDrawer && !els.settingsDrawer.classList.contains('hidden')) {
+          e.preventDefault();
+          els.settingsDrawer.classList.add('hidden');
+          els.toggleSettingsBtn.setAttribute('aria-expanded', 'false');
+          els.toggleSettingsBtn.focus();
+          announce('Display and voice settings collapsed');
+          return;
+        }
+        if (els.formOptionsDrawer && !els.formOptionsDrawer.classList.contains('hidden')) {
+          e.preventDefault();
+          els.formOptionsDrawer.classList.add('hidden');
+          els.toggleFormOptionsBtn.setAttribute('aria-expanded', 'false');
+          els.toggleFormOptionsBtn.focus();
+          announce('More options collapsed');
+          return;
+        }
+      }
+
       // Alt+P works anywhere to Pause/Resume Read Aloud without colliding with buttons or text!
       if (state.isLongSpeechActive && e.altKey && (e.key === 'p' || e.key === 'P')) {
         e.preventDefault();
@@ -3489,7 +3604,8 @@
           jumpToNextFillableSection();
           return;
         }
-        if (state.viewMode === 'focus' && !isEditingControl) {
+        const isMac = /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent || '');
+        if (state.viewMode === 'focus' && (!isEditingControl || !isMac)) {
           if (e.altKey && e.key === 'ArrowRight') {
             e.preventDefault();
             moveFocus(1);
@@ -3568,8 +3684,9 @@
       bodyHtml += '</section>';
     }
 
+    const dyslexiaClass = state.dyslexiaFriendly ? ' dyslexia-friendly' : '';
     const htmlDoc = `<!DOCTYPE html>
-<html lang="en" class="${escapeHtml(activeTheme)}">
+<html lang="en" class="${escapeHtml(activeTheme)}${dyslexiaClass}">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -3580,6 +3697,7 @@
   html.theme-white-black { --bg: #000; --fg: #fff; --card: #121417; --bd: #fff; }
   html.theme-black-white { --bg: #fff; --fg: #000; --card: #f3f4f6; --bd: #000; }
   html.theme-cream { --bg: #faf3e0; --fg: #1a1510; --card: #f2e7cb; --bd: #2a2118; }
+  html.dyslexia-friendly body { letter-spacing: 0.05em; word-spacing: 0.14em; line-height: 1.9; font-family: Verdana, Tahoma, "Segoe UI", Arial, sans-serif; }
   body { margin: 0; padding: 24px; background: var(--bg); color: var(--fg); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif; font-size: var(--sz); font-weight: 600; line-height: 1.65; overflow-wrap: anywhere; }
   main { max-width: 820px; margin: 0 auto; }
   header { padding-bottom: 18px; margin-bottom: 24px; border-bottom: 3px solid var(--bd); }
@@ -3664,6 +3782,51 @@
     a.click();
     document.body.removeChild(a);
     announce(`Downloaded plain text copy: ${baseName}-accessible.txt`);
+  }
+
+  function csvSafeCell(val) {
+    let s = String(val === null || val === undefined ? '' : val).replace(/\r?\n/g, ' ').trim();
+    // Prevent Excel / Sheets formula injection (DDE / CSV injection) from untrusted PDF text
+    if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+    return '"' + s.replace(/"/g, '""') + '"';
+  }
+
+  function downloadAnswersCsv() {
+    if (!state.docModel) return;
+    const baseName = safeBaseName();
+    const visible = getVisibleFields();
+    if (!visible.length) {
+      announce('No form fields were detected in this PDF to export to CSV.');
+      return;
+    }
+
+    const rows = [
+      ['Page', 'Section', 'Field', 'Answer', 'Status'].map(csvSafeCell).join(',')
+    ];
+
+    let filledCount = 0;
+    visible.forEach(field => {
+      const filled = isFieldFilled(field);
+      if (filled) filledCount += 1;
+      const answer = filled ? formatDisplayAnswer(field) : '';
+      rows.push([
+        field.pageNum || 1,
+        field.section || '',
+        field.label || 'Field',
+        answer,
+        filled ? 'Filled' : 'Blank'
+      ].map(csvSafeCell).join(','));
+    });
+
+    const blob = new Blob(['\uFEFF' + rows.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+    const url = registerBlobUrl(blob, 15000);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${baseName}-answers.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    announce(`Exported ${filledCount} of ${visible.length} answers to ${baseName}-answers.csv for Excel`);
   }
 
   /* ------------------------------------------------------------------------
@@ -3922,6 +4085,14 @@
       announce('Read and Fill installed as an offline app on your device.');
     });
 
+    // Warn before leaving if the user has entered unsaved form answers (prevents accidental Back/close loss)
+    window.addEventListener('beforeunload', (e) => {
+      if (state.docModel && getVisibleFields().some(isFieldFilled)) {
+        e.preventDefault();
+        e.returnValue = '';
+      }
+    });
+
     // Clear sensitive document state if user leaves page or returns via browser back/forward cache (shared-PC safety)
     window.addEventListener('pagehide', () => {
       if (state.docModel) clearAndReset();
@@ -3937,7 +4108,15 @@
         try {
           const handle = launchParams.files[0];
           const file = await handle.getFile();
-          if (file) loadUploadedFile(file);
+          if (!file) return;
+          if (state.docModel) {
+            const filledCount = getVisibleFields().filter(isFieldFilled).length;
+            if (filledCount > 0) {
+              const ok = window.confirm(`Open "${file.name}" and replace your current form (${filledCount} entered ${filledCount === 1 ? 'answer' : 'answers'})?`);
+              if (!ok) return;
+            }
+          }
+          loadUploadedFile(file);
         } catch (_) {}
       });
     }

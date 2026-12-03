@@ -1151,7 +1151,7 @@ window.ClearFormAnalyzer = (function () {
       if (consumedRowIndices.has(i)) continue;
       const row = allRows[i];
 
-      // CASE 0: Check for text checkbox symbols (☐, □, [ ], [_]) or drawn square checkboxes on this row!
+      // CASE 0: Check for text checkbox symbols (☐, □, ○, [ ], ( )) or drawn square checkboxes on this row!
       if (!row.isSyntheticVectorRow) {
         const cbFields = detectRowCheckboxes(row, emptyCheckboxes, currentSection, pageIndex, pageNum);
         if (cbFields.length > 0) {
@@ -1160,6 +1160,15 @@ window.ClearFormAnalyzer = (function () {
             fieldCount += 1;
             items.push(f);
           });
+          // Also preserve trailing fill-in blanks on checkbox rows (e.g. "[ ] Other: ________")
+          const followTokens = tokenizeRowWithBlanks(row, mergedVectorLines);
+          if (followTokens.some(t => t.type === 'blank')) {
+            const extraFields = parseInlineFormRow(followTokens, currentSection, pageIndex, pageNum);
+            extraFields.forEach(f => {
+              fieldCount += 1;
+              items.push(f);
+            });
+          }
           continue;
         }
       }
@@ -1273,8 +1282,8 @@ window.ClearFormAnalyzer = (function () {
       }
     }
 
-    // 2. Check for text checkbox symbols: ☐, □, ▢, ❍, [ ], [  ], [___]
-    const cbRegex = /([☐□▢❍]|\[[ _]{0,12}\])/g;
+    // 2. Check for text checkbox/circle symbols: ☐, □, ▢, ❍, ○, ◯, [ ], [___], ( )
+    const cbRegex = /([☐□▢❍○◯]|\[[ _]{0,12}\]|\(\s{1,4}\))/g;
     if (!cbRegex.test(row.fullText)) return [];
 
     // Reconstruct character-level tokens with approximate X positions
@@ -1291,7 +1300,7 @@ window.ClearFormAnalyzer = (function () {
 
         // Extract label after this checkbox symbol (stopping before next checkbox or underscore blank)
         const restInItem = str.slice(match.index + match[0].length);
-        const nextMatchInItem = restInItem.search(/[☐□▢❍]|\[[ _]{0,12}\]|_{3,}/);
+        const nextMatchInItem = restInItem.search(/[☐□▢❍○◯]|\[[ _]{0,12}\]|\(\s{1,4}\)|_{3,}/);
         let label = nextMatchInItem >= 0 ? restInItem.slice(0, nextMatchInItem) : restInItem;
 
         if (nextMatchInItem < 0) {
