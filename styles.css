@@ -430,6 +430,10 @@ html.dyslexia-friendly .big-select {
   color: var(--accent-text);
 }
 
+.privacy-pill-btn:hover .privacy-dot {
+  background: var(--accent-text);
+}
+
 .privacy-pill-btn.is-offline {
   border-color: var(--success);
   border-width: 3px;
@@ -539,8 +543,8 @@ html.dyslexia-friendly .big-select {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 36px;
+  width: 2em;
+  height: 2em;
   border-radius: 50%;
   background: var(--accent);
   color: var(--accent-text);
@@ -1244,7 +1248,9 @@ html.dyslexia-friendly .big-select {
 .sig-canvas {
   display: block;
   width: 100%;
-  height: 180px;
+  height: auto;
+  aspect-ratio: 640 / 180;
+  min-height: 110px;
   background: #ffffff;
   touch-action: none;
   cursor: crosshair;
@@ -1686,6 +1692,17 @@ html.theme-cream .sig-canvas {
   .field-card:focus-within {
     outline: 3px solid Highlight;
   }
+  .seg-btn.active,
+  .choice-option:has(input:checked),
+  .action-btn.primary {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+    border-color: Highlight;
+  }
+  .sig-canvas {
+    filter: none !important;
+  }
 }
 
 @media (max-width: 640px) {
@@ -1831,9 +1848,27 @@ html.size-massive .speech-bar .action-btn.small-btn {
   padding: 8px 12px;
 }
 
+html.size-xlarge .step-list,
 html.size-huge .step-list,
 html.size-massive .step-list {
   flex-wrap: wrap;
+}
+
+html.size-xlarge .floating-next-btn,
+html.size-huge .floating-next-btn,
+html.size-massive .floating-next-btn {
+  font-size: 18px;
+  min-height: 52px;
+  padding: 12px 18px;
+}
+
+.prefilled-banner-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 14px;
+  font-weight: 800;
 }
 
 .download-success-banner {

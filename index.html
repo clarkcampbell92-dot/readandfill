@@ -21,7 +21,8 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/png" sizes="192x192" href="icons/logo-rf-192.png">
   <link rel="apple-touch-icon" href="icons/logo-rf-192.png">
-  <link rel="stylesheet" href="styles.css?v=13">
+  <script src="js/theme-init.js?v=14"></script>
+  <link rel="stylesheet" href="styles.css?v=14">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -78,6 +79,10 @@
 
           <button type="button" id="top-tips-btn" class="action-btn secondary small-btn">
             Keyboard &amp; Screen Reader Tips
+          </button>
+
+          <button type="button" id="quick-view-toggle-btn" class="action-btn secondary small-btn" aria-pressed="false" aria-label="Switch to Standard Light View">
+            Standard View
           </button>
         </div>
       </div>
@@ -244,7 +249,7 @@
         </div>
 
         <div class="trust-box">
-          <h3>How do I know this is safe for medical or financial PDFs?</h3>
+          <h2>How do I know this is safe for medical or financial PDFs?</h2>
           <ul class="clean-list">
             <li><strong>Your file never leaves your device:</strong> Clicking "Choose PDF File" opens the PDF directly inside your own browser—nothing is ever sent over the internet.</li>
             <li><strong>Prove it yourself in 5 seconds:</strong> Once this page loads, turn off your Wi-Fi or turn on Airplane Mode. Read &amp; Fill still works 100%.</li>
@@ -363,17 +368,32 @@
         </p>
       </div>
 
+      <!-- Already-Filled PDF Helper Banner -->
+      <div id="prefilled-notice" class="key-info-card hidden" role="region" aria-label="Completed answers detected">
+        <div class="prefilled-banner-row">
+          <p id="prefilled-notice-text" class="zero-margin"></p>
+          <div class="page-jump-list">
+            <button type="button" id="prefilled-review-btn" class="action-btn primary small-btn">
+              Read Completed Answers
+            </button>
+            <button type="button" id="prefilled-csv-btn" class="action-btn secondary small-btn">
+              Export to Excel / CSV (.csv)
+            </button>
+          </div>
+        </div>
+      </div>
+
       <!-- Key Info Alert Banner -->
       <div id="key-alert-host" class="hidden"></div>
 
       <!-- Accessible Reader & Conversion Tools -->
       <details id="reader-tools-panel" class="key-info-card">
         <summary class="key-info-summary" id="reader-tools-summary">
-          Save Accessible Copy (.html / .txt)
+          Save Accessible Copy (.html / .txt / .csv)
         </summary>
         <div class="key-info-body">
           <p class="muted-note zero-margin">
-            Save a screen-reader-friendly copy on your device. <em>Note: Exports include any form answers you have typed so far.</em>
+            Save a screen-reader-friendly copy or spreadsheet of answers on your device. <em>Note: Exports include any form answers already in the PDF or typed so far.</em>
           </p>
           <div class="page-jump-list">
             <button type="button" id="export-accessible-html-btn" class="action-btn secondary small-btn">
@@ -381,6 +401,9 @@
             </button>
             <button type="button" id="export-plain-text-btn" class="action-btn secondary small-btn">
               Download Plain Text (.txt)
+            </button>
+            <button type="button" id="export-csv-btn" class="action-btn secondary small-btn">
+              Export Answers to Excel / CSV (.csv)
             </button>
           </div>
         </div>
@@ -398,8 +421,13 @@
       <div id="scanned-notice" class="warning-card hidden" role="alert">
         <h3>This PDF appears to be a scanned image</h3>
         <p>
-          It does not contain readable digital text or built-in form fields. Right now Read &amp; Fill supports interactive fillable PDFs and digital blank-line PDFs. Offline OCR for scanned forms is planned for Version 2.
+          It does not contain readable digital text or built-in form fields. Right now Read &amp; Fill supports interactive fillable PDFs and digital blank-line PDFs. Tip: you can run free text recognition (OCR) in Apple Preview, Google Drive, or Microsoft Lens first, or wait for our planned offline OCR update.
         </p>
+        <div class="page-jump-list" style="margin-top: 12px;">
+          <button type="button" id="scanned-choose-other-btn" class="action-btn primary small-btn">
+            Choose a Different PDF
+          </button>
+        </div>
       </div>
 
       <!-- WHOLE DOCUMENT / READING ONLY VIEW -->
@@ -499,6 +527,9 @@
               <button type="button" id="read-all-answers-btn" class="action-btn secondary small-btn">
                 Read All My Answers Aloud
               </button>
+              <button type="button" id="step3-export-csv-btn" class="action-btn secondary small-btn">
+                Export Answers to Excel / CSV (.csv)
+              </button>
             </div>
           </div>
           <p class="muted-note">Double-check your typed answers in large print, check any empty fields you may have skipped, or listen aloud (numbers read digit-by-digit) before downloading.</p>
@@ -558,6 +589,9 @@
       <button type="button" id="footer-donate-btn" class="action-btn secondary small-btn hidden">
         Support / Donate
       </button>
+      <a id="footer-github-link" class="action-btn secondary small-btn" href="https://github.com/clarkcampbell92-dot/readandfill" target="_blank" rel="noopener noreferrer">
+        Source Code (GitHub)
+      </a>
       <button type="button" id="install-app-footer-btn" class="action-btn secondary small-btn hidden">
         Install Offline App
       </button>
@@ -703,6 +737,9 @@
         <a id="donate-external-link" class="action-btn primary large-cta" href="#" target="_blank" rel="noopener noreferrer">
           Support Read &amp; Fill on Ko-fi
         </a>
+        <p class="muted-note" style="margin-top: 10px;">
+          Opens ko-fi.com/readandfill in a new tab &mdash; no document or form data is ever shared.
+        </p>
       </div>
 
       <div class="dialog-footer-actions">
@@ -719,10 +756,10 @@
   <script src="vendor/pdf-lib.min.js"></script>
 
   <!-- Read & Fill Config & Modules -->
-  <script src="js/config.js?v=13"></script>
-  <script src="js/pdf-analyzer.js?v=13"></script>
-  <script src="js/pdf-writer.js?v=13"></script>
-  <script src="js/demo-pdfs.js?v=13"></script>
-  <script src="js/app.js?v=13"></script>
+  <script src="js/config.js?v=14"></script>
+  <script src="js/pdf-analyzer.js?v=14"></script>
+  <script src="js/pdf-writer.js?v=14"></script>
+  <script src="js/demo-pdfs.js?v=14"></script>
+  <script src="js/app.js?v=14"></script>
 </body>
 </html>

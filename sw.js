@@ -6,7 +6,7 @@
    - Cache-first for vendored libraries & icons.
    ========================================================================== */
 
-const CACHE_NAME = 'readandfill-offline-v13';
+const CACHE_NAME = 'readandfill-offline-v14';
 const ASSETS = [
   './',
   './index.html',
