@@ -40,12 +40,15 @@
     activeUtterance: null,
     speechStartTimer: null,
     focusIndex: 0,
+    reviewFilter: 'filled',
     previewZoom: 1.25,
     previewFitWidth: false,
     previewContrast: 'preview-dark',
     lastSignatureText: '',
     lastSignatureDataUrl: '',
     lastSectionJumpIndex: -1,
+    lastFocusedFieldId: '',
+    isLoadingPdf: false,
     previewRenderToken: 0,
     speechSessionId: 0,
     loadToken: 0,
@@ -148,9 +151,12 @@
 
     saveSummaryText: $('save-summary-text'),
     downloadAgainBtn: $('download-again-btn'),
+    sharePdfBtn: $('share-pdf-btn'),
     printPdfBtn: $('print-pdf-btn'),
     backToEditBtn: $('back-to-edit-btn'),
     clearAllBtn: $('clear-all-btn'),
+    reviewFilterFilledBtn: $('review-filter-filled-btn'),
+    reviewFilterEmptyBtn: $('review-filter-empty-btn'),
     readAllAnswersBtn: $('read-all-answers-btn'),
     unsignedWarningBox: $('unsigned-warning-box'),
     answersReviewList: $('answers-review-list'),
@@ -556,7 +562,7 @@
     const speakCurrent = () => {
       if (mySession !== state.speechSessionId || state.isSpeechPaused) return;
       if (state.speechChunkIndex >= state.speechChunks.length) {
-        stopSpeaking();
+        stopSpeaking(true);
         return;
       }
       updateSpeechBarUI();
@@ -577,7 +583,7 @@
         if (mySession !== state.speechSessionId) return;
         const code = ev && ev.error ? ev.error : '';
         if (code === 'canceled' || code === 'interrupted') return;
-        stopSpeaking();
+        stopSpeaking(true);
       };
 
       window.speechSynthesis.speak(utter);
@@ -601,7 +607,7 @@
         break;
       }
       if (nextIdx >= state.speechChunks.length) {
-        stopSpeaking();
+        stopSpeaking(true);
         announce('Reached end of reading');
         return;
       }
@@ -660,8 +666,15 @@
     state.speechReturnFocusEl = null;
     updateSpeechBarUI();
 
-    if (restoreFocus && focusWasInSpeechBar && returnEl && returnEl.isConnected && !document.querySelector('dialog[open]')) {
-      try { returnEl.focus({ preventScroll: true }); } catch (_) {}
+    if (restoreFocus && focusWasInSpeechBar && !document.querySelector('dialog[open]')) {
+      if (returnEl && returnEl.isConnected && returnEl.offsetParent !== null) {
+        try { returnEl.focus({ preventScroll: true }); } catch (_) {}
+      } else {
+        const mainEl = $('main-content');
+        if (mainEl) {
+          try { mainEl.focus({ preventScroll: true }); } catch (_) {}
+        }
+      }
     }
   }
 
@@ -722,6 +735,14 @@
   /* ------------------------------------------------------------------------
      Step Switching
      ------------------------------------------------------------------------ */
+  function syncFloatingJumpVisibility() {
+    if (!els.floatingNextFieldBtn) return;
+    const onStep2 = !els.viewForm.classList.contains('hidden');
+    const showFloat = onStep2 && state.viewMode === 'all' && Boolean(state.docModel) && getVisibleFields().length > 0;
+    els.floatingNextFieldBtn.classList.toggle('hidden', !showFloat);
+    document.body.classList.toggle('floating-jump-open', showFloat);
+  }
+
   function setStep(stepNumber) {
     stopSpeaking();
     els.viewUpload.classList.toggle('hidden', stepNumber !== 1);
@@ -737,10 +758,7 @@
       else el.removeAttribute('aria-current');
     });
 
-    if (els.floatingNextFieldBtn) {
-      const showFloat = stepNumber === 2 && state.viewMode === 'all' && Boolean(state.docModel) && getVisibleFields().length > 0;
-      els.floatingNextFieldBtn.classList.toggle('hidden', !showFloat);
-    }
+    syncFloatingJumpVisibility();
 
     window.scrollTo({ top: 0, behavior: getScrollBehavior() });
   }
@@ -749,6 +767,7 @@
      Step 1: Open Local PDF & Sample PDFs
      ------------------------------------------------------------------------ */
   function setUploadBusy(busy) {
+    state.isLoadingPdf = Boolean(busy);
     els.chooseFileBtn.disabled = busy;
     els.demoFlatBtn.disabled = busy;
     els.demoAcroBtn.disabled = busy;
@@ -756,11 +775,13 @@
 
   function bindUploadHandlers() {
     els.fileInput.addEventListener('change', (e) => {
+      if (state.isLoadingPdf) return;
       const file = e.target.files && e.target.files[0];
       if (file) loadUploadedFile(file);
     });
 
     els.chooseFileBtn.addEventListener('click', () => {
+      if (state.isLoadingPdf) return;
       els.fileInput.click();
     });
 
@@ -779,9 +800,19 @@
     });
 
     els.dropZone.addEventListener('drop', (e) => {
+      if (state.isLoadingPdf) return;
       const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
       if (file) loadUploadedFile(file);
     });
+
+    if (els.wholeFormContainer) {
+      els.wholeFormContainer.addEventListener('focusin', (e) => {
+        const card = e.target && e.target.closest ? e.target.closest('.field-card') : null;
+        if (card && card.id && card.id.startsWith('card_whole_')) {
+          state.lastFocusedFieldId = card.id.slice('card_whole_'.length);
+        }
+      });
+    }
 
     els.demoFlatBtn.addEventListener('click', async () => {
       showUploadStatus('Generating local sample clinic packet...');
@@ -869,7 +900,9 @@
       state.docModel = model;
       state.filledBytes = null;
       state.focusIndex = 0;
+      state.reviewFilter = 'filled';
       state.lastSectionJumpIndex = -1;
+      state.lastFocusedFieldId = '';
       state.lastSignatureText = '';
       state.lastSignatureDataUrl = '';
       state.hideOfficeUse = model.hasOfficeUseFields;
@@ -975,26 +1008,28 @@
     els.autoReadToggleWrap.classList.toggle('hidden', !isFocus);
 
     const hasFields = getVisibleFields().length > 0;
+    const isScanned = Boolean(state.docModel && state.docModel.pdfType === 'scanned');
     const hideFormChrome = isReadOnly || !hasFields;
     if (els.progressWrap) els.progressWrap.classList.toggle('hidden', hideFormChrome);
     // Hide top-bar "Next Fillable Section" when Focus Mode already displays it directly above the card
     if (els.jumpNextSectionBtn) els.jumpNextSectionBtn.classList.toggle('hidden', hideFormChrome || isFocus);
     if (els.jumpFirstFieldBtn) els.jumpFirstFieldBtn.classList.toggle('hidden', hideFormChrome);
-    if (els.floatingNextFieldBtn) {
-      const onStep2 = !els.viewForm.classList.contains('hidden');
-      els.floatingNextFieldBtn.classList.toggle('hidden', !onStep2 || hideFormChrome || !isAll);
-    }
+    if (els.focusNextSectionBtn) els.focusNextSectionBtn.classList.toggle('hidden', !hasFields);
+    if (els.focusNextUnfilledBtn) els.focusNextUnfilledBtn.classList.toggle('hidden', !hasFields);
+    syncFloatingJumpVisibility();
 
-    // Adapt bottom card cleanly for Reading-Only vs Form-Filling users
+    // Adapt bottom card cleanly for Scanned vs Reading-Only vs Form-Filling users
+    const bottomSaveCard = $('bottom-save-card');
+    if (bottomSaveCard) bottomSaveCard.classList.toggle('hidden', isScanned);
     if (els.bottomSaveHeading && els.bottomSaveDesc && els.bottomExportHtmlBtn) {
       if (hideFormChrome) {
         els.bottomSaveHeading.textContent = 'Finished reading this PDF?';
-        els.bottomSaveDesc.textContent = 'Save a screen-reader-friendly Dark Mode copy (.html) or open another PDF.';
+        els.bottomSaveDesc.textContent = 'Save a screen-reader-friendly copy (.html) or open another PDF.';
         els.bottomExportHtmlBtn.classList.remove('hidden');
         els.previewPdfBtn.classList.toggle('hidden', !hasFields);
       } else {
         els.bottomSaveHeading.textContent = 'Finished filling out the form?';
-        els.bottomSaveDesc.textContent = 'Review your answers and preview the filled PDF in Dark Mode before downloading.';
+        els.bottomSaveDesc.textContent = 'Review your answers and check the filled PDF preview before downloading.';
         els.bottomExportHtmlBtn.classList.add('hidden');
         els.previewPdfBtn.classList.remove('hidden');
       }
@@ -1178,6 +1213,15 @@
 
   function jumpToNextFillableSection() {
     if (!state.docModel) return;
+    if (state.viewMode === 'read-only') {
+      if (!getVisibleFields().length) {
+        announce('This PDF has no fillable fields.');
+        return;
+      }
+      state.viewMode = 'all';
+      syncModeButtons();
+      renderWholeFormView();
+    }
 
     if (state.viewMode === 'focus') {
       const items = getFocusItems();
@@ -1192,6 +1236,7 @@
         if (key !== curKey) {
           state.focusIndex = i;
           renderFocusView(true);
+          announce(`Moved to ${it.section ? it.section + ', ' : ''}${it.label}`);
           return;
         }
       }
@@ -1204,22 +1249,35 @@
       const starts = getFillableSectionStarts();
       if (!starts.length) return;
       const activeCard = document.activeElement && document.activeElement.closest ? document.activeElement.closest('.field-card') : null;
-      if (activeCard && activeCard.id && activeCard.id.startsWith('card_whole_')) {
-        const activeId = activeCard.id.slice('card_whole_'.length);
+      let curFieldId = (activeCard && activeCard.id && activeCard.id.startsWith('card_whole_'))
+        ? activeCard.id.slice('card_whole_'.length)
+        : '';
+      if (!curFieldId && state.lastFocusedFieldId) {
+        const lastCard = document.getElementById('card_whole_' + state.lastFocusedFieldId);
+        if (lastCard) {
+          const r = lastCard.getBoundingClientRect();
+          if (r.bottom > 0 && r.top < window.innerHeight) curFieldId = state.lastFocusedFieldId;
+        }
+      }
+      if (curFieldId) {
         const visible = getVisibleFields();
-        const curField = visible.find(f => f.id === activeId);
+        const curField = visible.find(f => f.id === curFieldId);
         if (curField) {
           const curKey = `${curField.pageNum}::${curField.section || ''}`;
           const curStartIdx = starts.findIndex(s => s.key === curKey);
           if (curStartIdx >= 0) {
             state.lastSectionJumpIndex = (curStartIdx + 1) % starts.length;
-            focusWholeFormField(starts[state.lastSectionJumpIndex].field.id);
+            const dest = starts[state.lastSectionJumpIndex].field;
+            focusWholeFormField(dest.id);
+            announce(`Moved to ${dest.section ? dest.section + ', ' : ''}${dest.label}`);
             return;
           }
         }
       }
       state.lastSectionJumpIndex = (state.lastSectionJumpIndex + 1) % starts.length;
-      focusWholeFormField(starts[state.lastSectionJumpIndex].field.id);
+      const dest = starts[state.lastSectionJumpIndex].field;
+      focusWholeFormField(dest.id);
+      announce(`Moved to ${dest.section ? dest.section + ', ' : ''}${dest.label}`);
     }
   }
 
@@ -1252,10 +1310,22 @@
     const visible = getVisibleFields();
     if (!visible.length) return;
 
-    // 1. If currently inside a field card, jump to the next fillable field after it (preferring unfilled)
+    // 1. If currently inside a field card (or clicking floating button right after focusing a field in viewport),
+    //    advance strictly PAST that field (preferring unfilled fields first, then wrapping cleanly)
     const activeCard = document.activeElement && document.activeElement.closest ? document.activeElement.closest('.field-card') : null;
-    if (activeCard && activeCard.id && activeCard.id.startsWith('card_whole_')) {
-      const activeId = activeCard.id.slice('card_whole_'.length);
+    let activeId = (activeCard && activeCard.id && activeCard.id.startsWith('card_whole_'))
+      ? activeCard.id.slice('card_whole_'.length)
+      : '';
+    if (!activeId && state.lastFocusedFieldId) {
+      const lastCard = document.getElementById('card_whole_' + state.lastFocusedFieldId);
+      if (lastCard) {
+        const r = lastCard.getBoundingClientRect();
+        if (r.bottom > 0 && r.top < window.innerHeight) {
+          activeId = state.lastFocusedFieldId;
+        }
+      }
+    }
+    if (activeId) {
       const curIdx = visible.findIndex(f => f.id === activeId);
       if (curIdx >= 0) {
         for (let i = curIdx + 1; i < visible.length; i++) {
@@ -1271,6 +1341,17 @@
           announce(`Moved to ${nxt.section ? nxt.section + ', ' : ''}${nxt.label}`);
           return;
         }
+        // At last field: wrap to first unfilled field if any remain, else jump to Review
+        const earlierUnfilled = visible.find((f, idx) => idx < curIdx && !isFieldFilled(f));
+        if (earlierUnfilled) {
+          focusWholeFormField(earlierUnfilled.id);
+          announce(`Wrapped to unfilled field: ${earlierUnfilled.section ? earlierUnfilled.section + ', ' : ''}${earlierUnfilled.label}`);
+          return;
+        }
+        els.previewPdfBtn.scrollIntoView({ behavior: getScrollBehavior(), block: 'center' });
+        els.previewPdfBtn.focus();
+        announce('Reached end of form. Ready to review and save.');
+        return;
       }
     }
 
@@ -1358,6 +1439,7 @@
   function focusWholeFormField(fieldId) {
     const card = document.getElementById('card_whole_' + fieldId);
     if (!card) return;
+    state.lastFocusedFieldId = fieldId;
     card.scrollIntoView({ behavior: getScrollBehavior(), block: 'center' });
     const target = findFocusableInsideCard(card);
     if (target) target.focus({ preventScroll: true });
@@ -1536,7 +1618,9 @@
     if (!host.children.length) {
       const p = document.createElement('p');
       p.className = 'muted-note';
-      p.textContent = 'No readable text blocks were found in this PDF. Try switching back to Whole Document view.';
+      p.textContent = (state.docModel && state.docModel.pdfType === 'scanned')
+        ? 'No readable text or form fields could be extracted because this PDF is a scanned image.'
+        : 'No readable text blocks were found in this PDF. Try switching back to Whole Document view.';
       host.appendChild(p);
     }
   }
@@ -1563,11 +1647,12 @@
     if (state.focusIndex >= items.length) state.focusIndex = items.length - 1;
 
     const current = items[state.focusIndex];
+    const hasFields = getVisibleFields().length > 0;
     els.focusCounter.textContent = `Item ${state.focusIndex + 1} of ${items.length} · Page ${current.pageNum}`;
     els.focusPrevBtn.disabled = state.focusIndex === 0;
-    els.focusNextBtn.disabled = false; // Always restore Next button after any empty state!
     const isLast = state.focusIndex === items.length - 1;
-    setButtonTextWithArrow(els.focusNextBtn, isLast ? 'Review & Preview PDF' : 'Next', '\u2192');
+    els.focusNextBtn.disabled = isLast && !hasFields;
+    setButtonTextWithArrow(els.focusNextBtn, (isLast && hasFields) ? 'Review & Preview PDF' : 'Next', '\u2192');
 
     let speakSummary = '';
 
@@ -1654,7 +1739,7 @@
     const items = getFocusItems();
     if (!items.length) return;
     if (delta > 0 && state.focusIndex >= items.length - 1) {
-      openReviewAndPreview();
+      if (getVisibleFields().length > 0) openReviewAndPreview();
       return;
     }
     state.focusIndex = Math.max(0, Math.min(items.length - 1, state.focusIndex + delta));
@@ -1909,9 +1994,39 @@
     syncValidation(false);
 
     input.addEventListener('input', () => {
-      const formatted = formatSmartValue(input.value, field.fieldType);
-      if (formatted !== input.value) {
+      const rawVal = input.value;
+      const selStart = typeof input.selectionStart === 'number' ? input.selectionStart : rawVal.length;
+      const formatted = formatSmartValue(rawVal, field.fieldType);
+      if (formatted !== rawVal) {
+        // Preserve cursor position when editing digits mid-field (phone, date, card, ZIP)
+        const isNumericFormatted = ['phone', 'date', 'expdate', 'card', 'cvv', 'zip'].includes(field.fieldType);
+        const charsBefore = isNumericFormatted
+          ? rawVal.slice(0, selStart).replace(/\D/g, '').length
+          : selStart;
         input.value = formatted;
+        try {
+          if (isNumericFormatted) {
+            let seen = 0;
+            let newPos = formatted.length;
+            if (charsBefore === 0) {
+              newPos = 0;
+            } else {
+              for (let i = 0; i < formatted.length; i++) {
+                if (/\d/.test(formatted[i])) {
+                  seen += 1;
+                  if (seen === charsBefore) {
+                    newPos = i + 1;
+                    break;
+                  }
+                }
+              }
+            }
+            input.setSelectionRange(newPos, newPos);
+          } else {
+            const clamped = Math.min(charsBefore, formatted.length);
+            input.setSelectionRange(clamped, clamped);
+          }
+        } catch (_) {}
       }
       field.value = input.value;
       card.classList.toggle('is-filled', isFieldFilled(field));
@@ -2584,8 +2699,23 @@
      ------------------------------------------------------------------------ */
   function bindSaveHandlers() {
     els.downloadAgainBtn.addEventListener('click', triggerDownload);
+    if (els.sharePdfBtn) els.sharePdfBtn.addEventListener('click', triggerSharePdf);
     if (els.printPdfBtn) els.printPdfBtn.addEventListener('click', triggerPrintPdf);
     if (els.readAllAnswersBtn) els.readAllAnswersBtn.addEventListener('click', readAllAnswersAloud);
+    if (els.reviewFilterFilledBtn) {
+      els.reviewFilterFilledBtn.addEventListener('click', () => {
+        state.reviewFilter = 'filled';
+        renderAnswersReviewList();
+        announce('Showing filled answers');
+      });
+    }
+    if (els.reviewFilterEmptyBtn) {
+      els.reviewFilterEmptyBtn.addEventListener('click', () => {
+        state.reviewFilter = 'empty';
+        renderAnswersReviewList();
+        announce('Showing empty fields');
+      });
+    }
     els.backToEditBtn.addEventListener('click', () => {
       setStep(2);
       els.docTitleHeading.setAttribute('tabindex', '-1');
@@ -2614,7 +2744,10 @@
     els.previewZoomOut.addEventListener('click', () => {
       state.previewFitWidth = false;
       els.previewPagesHost.classList.remove('preview-fit-width');
-      if (els.previewFitBtn) els.previewFitBtn.textContent = 'Fit Width';
+      if (els.previewFitBtn) {
+        els.previewFitBtn.setAttribute('aria-pressed', 'false');
+        els.previewFitBtn.textContent = 'Fit Width';
+      }
       state.previewZoom = Math.max(0.75, +(state.previewZoom - 0.25).toFixed(2));
       renderFilledPreview();
       announce(`Preview zoom ${Math.round(state.previewZoom * 100)} percent`);
@@ -2623,7 +2756,10 @@
     els.previewZoomIn.addEventListener('click', () => {
       state.previewFitWidth = false;
       els.previewPagesHost.classList.remove('preview-fit-width');
-      if (els.previewFitBtn) els.previewFitBtn.textContent = 'Fit Width';
+      if (els.previewFitBtn) {
+        els.previewFitBtn.setAttribute('aria-pressed', 'false');
+        els.previewFitBtn.textContent = 'Fit Width';
+      }
       state.previewZoom = Math.min(2.75, +(state.previewZoom + 0.25).toFixed(2));
       renderFilledPreview();
       announce(`Preview zoom ${Math.round(state.previewZoom * 100)} percent`);
@@ -2648,9 +2784,11 @@
       const filledCount = visible.filter(isFieldFilled).length;
       const unsignedCount = visible.filter(f => f.fieldType === 'signature' && !f.sectionOptional && !isFieldFilled(f)).length;
       els.saveSummaryText.textContent =
-        `Placed ${filledCount} of ${visible.length} filled answers cleanly onto "${state.docModel.fileName}". Review your answers and dark-mode preview below, then click Download or Print when ready.`;
+        `Placed ${filledCount} of ${visible.length} filled answers cleanly onto "${state.docModel.fileName}". Review your answers and page preview below, then click Download or Print when ready.`;
 
+      state.reviewFilter = 'filled';
       setStep(3);
+      updateShareButtonVisibility();
       renderAnswersReviewList();
       applyPreviewContrast(state.previewContrast, false);
 
@@ -2733,17 +2871,75 @@
       }
     }
 
-    const filledFields = getVisibleFields().filter(isFieldFilled);
+    const allVisible = getVisibleFields();
+    const filledFields = allVisible.filter(isFieldFilled);
+    const emptyFields = allVisible.filter(f => !isFieldFilled(f));
+
+    if (els.reviewFilterFilledBtn) {
+      const isFilledTab = state.reviewFilter !== 'empty';
+      els.reviewFilterFilledBtn.textContent = `Filled Answers (${filledFields.length})`;
+      els.reviewFilterFilledBtn.classList.toggle('active', isFilledTab);
+      els.reviewFilterFilledBtn.setAttribute('aria-pressed', isFilledTab ? 'true' : 'false');
+    }
+    if (els.reviewFilterEmptyBtn) {
+      const isEmptyTab = state.reviewFilter === 'empty';
+      els.reviewFilterEmptyBtn.textContent = `Empty Fields (${emptyFields.length})`;
+      els.reviewFilterEmptyBtn.classList.toggle('active', isEmptyTab);
+      els.reviewFilterEmptyBtn.setAttribute('aria-pressed', isEmptyTab ? 'true' : 'false');
+    }
+
+    if (els.readAllAnswersBtn) {
+      els.readAllAnswersBtn.classList.toggle('hidden', !filledFields.length);
+    }
+
+    if (state.reviewFilter === 'empty') {
+      if (!emptyFields.length) {
+        const li = document.createElement('li');
+        li.className = 'muted-note';
+        li.textContent = 'Every visible field on this form is filled! You are ready to download or print.';
+        host.appendChild(li);
+        return;
+      }
+      emptyFields.forEach(field => {
+        const row = document.createElement('li');
+        row.className = 'answer-review-row';
+
+        const info = document.createElement('div');
+        const meta = document.createElement('p');
+        meta.className = 'answer-review-meta';
+        meta.textContent = `Page ${field.pageNum}${field.section ? ' · ' + field.section : ''}${field.sectionOptional ? ' · Optional' : ''}`;
+        const lbl = document.createElement('p');
+        lbl.className = 'answer-review-label';
+        lbl.textContent = field.label;
+        const val = document.createElement('p');
+        val.className = 'muted-note zero-margin';
+        val.textContent = 'Not filled yet';
+
+        info.appendChild(meta);
+        info.appendChild(lbl);
+        info.appendChild(val);
+        row.appendChild(info);
+
+        const fillBtn = document.createElement('button');
+        fillBtn.type = 'button';
+        fillBtn.className = 'action-btn secondary small-btn';
+        fillBtn.textContent = 'Fill This Field';
+        fillBtn.setAttribute('aria-label', `Fill Page ${field.pageNum} ${field.section ? field.section + ' ' : ''}${field.label}`);
+        fillBtn.addEventListener('click', () => jumpBackToEditField(field));
+        row.appendChild(fillBtn);
+
+        host.appendChild(row);
+      });
+      return;
+    }
+
     if (!filledFields.length) {
       const li = document.createElement('li');
       li.className = 'muted-note';
       li.textContent = 'You have not entered any answers yet. Click "Go Back and Edit" to fill out the form.';
       host.appendChild(li);
-      if (els.readAllAnswersBtn) els.readAllAnswersBtn.classList.add('hidden');
       return;
     }
-
-    if (els.readAllAnswersBtn) els.readAllAnswersBtn.classList.remove('hidden');
 
     filledFields.forEach(field => {
       const row = document.createElement('li');
@@ -2805,6 +3001,38 @@
     }
   }
 
+  function canNativeSharePdf() {
+    if (!navigator.share || !navigator.canShare || typeof File !== 'function') return false;
+    try {
+      const probe = new File([new Uint8Array([37, 80, 68, 70])], 'probe.pdf', { type: 'application/pdf' });
+      return navigator.canShare({ files: [probe] });
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function updateShareButtonVisibility() {
+    if (!els.sharePdfBtn) return;
+    els.sharePdfBtn.classList.toggle('hidden', !canNativeSharePdf());
+  }
+
+  async function triggerSharePdf() {
+    if (!state.filledBytes || !state.docModel) return;
+    const baseName = safeBaseName();
+    const outName = `${baseName}-filled.pdf`;
+    try {
+      const file = new File([state.filledBytes], outName, { type: 'application/pdf' });
+      await navigator.share({
+        title: outName,
+        files: [file]
+      });
+      announce(`Shared ${outName}`);
+    } catch (err) {
+      if (err && err.name === 'AbortError') return;
+      triggerDownload();
+    }
+  }
+
   function registerBlobUrl(blob, autoRevokeMs) {
     const url = URL.createObjectURL(blob);
     state.activeBlobUrls.add(url);
@@ -2849,8 +3077,10 @@
   }
 
   function safeBaseName() {
-    const raw = (state.docModel && state.docModel.fileName) ? state.docModel.fileName.replace(/\.pdf$/i, '').trim() : '';
-    return raw || 'document';
+    const raw = (state.docModel && state.docModel.fileName)
+      ? state.docModel.fileName.replace(/\.pdf$/i, '').replace(/[<>:"/\\|?*\x00-\x1F]+/g, ' ').replace(/\s+/g, ' ').trim()
+      : '';
+    return (raw || 'document').slice(0, 120).trim() || 'document';
   }
 
   function triggerPrintPdf() {
@@ -2977,10 +3207,18 @@
 
     state.docModel = null;
     state.focusIndex = 0;
+    state.reviewFilter = 'filled';
+    state.showReading = true;
     state.previewFitWidth = false;
     state.lastSectionJumpIndex = -1;
+    state.lastFocusedFieldId = '';
     state.lastSignatureText = '';
     state.lastSignatureDataUrl = '';
+    if (els.toggleReading) els.toggleReading.checked = true;
+    if (els.formOptionsDrawer) els.formOptionsDrawer.classList.add('hidden');
+    if (els.toggleFormOptionsBtn) els.toggleFormOptionsBtn.setAttribute('aria-expanded', 'false');
+    const previewDetails = $('visual-preview-details');
+    if (previewDetails) previewDetails.open = true;
     if (els.previewPagesHost) els.previewPagesHost.classList.remove('preview-fit-width');
     if (els.previewFitBtn) {
       els.previewFitBtn.setAttribute('aria-pressed', 'false');

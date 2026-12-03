@@ -73,8 +73,12 @@ window.ClearFormWriter = (function () {
   }
 
   async function fillAcroField(pdfDoc, form, pages, field, val, hasDrawnSig, regularFont, sigFont, inkColor) {
-    // Drawn signature or PDFSignature (/FT /Sig) field -> stamp cleanly over widget rect
+    // Drawn signature or PDFSignature (/FT /Sig) field -> remove opaque widget overlay first, then stamp cleanly
     if ((hasDrawnSig || field.acroSubtype === 'signature') && field.rect) {
+      try {
+        const existing = form.getField(field.acroName);
+        if (existing) form.removeField(existing);
+      } catch (_) {}
       const page = pages[field.pageIndex];
       if (page) {
         if (hasDrawnSig) {

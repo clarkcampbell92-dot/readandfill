@@ -202,7 +202,7 @@ window.ClearFormAnalyzer = (function () {
       pdfTypeLabel = 'Interactive Fillable PDF';
     } else if (totalFlatFields > 0) {
       pdfType = 'flat-text';
-      pdfTypeLabel = 'Flat Blank-Line PDF (Auto-Converted)';
+      pdfTypeLabel = 'Blank-Line PDF (Auto-Detected Fields)';
     }
 
     // Enrich signatures with accurate section context, authorization statements, and "Signature X of Y / Final Signature" labels
@@ -1388,6 +1388,7 @@ window.ClearFormAnalyzer = (function () {
           sectionOptional: isOptionalSection(currentSection),
           label: cleanLbl,
           fieldType: smart.fieldType,
+          isBirthDate: smart.isBirthDate || false,
           hint: smart.hint,
           placeholder: smart.placeholder,
           autocomplete: smart.autocomplete,
