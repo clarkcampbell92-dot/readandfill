@@ -6,14 +6,14 @@
    - Cache-first for vendored libraries & icons.
    ========================================================================== */
 
-const CACHE_NAME = 'readandfill-offline-v6';
+const CACHE_NAME = 'readandfill-offline-v7';
 const ASSETS = [
   './',
   './index.html',
   './styles.css',
   './manifest.webmanifest',
-  './icons/icon-192.png',
-  './icons/icon-512.png',
+  './icons/logo-rf-192.png',
+  './icons/logo-rf-512.png',
   './vendor/pdf.worker.min.js',
   './vendor/pdf.min.js',
   './vendor/pdf-lib.min.js',
@@ -29,6 +29,8 @@ const ALLOWED_PATHS = new Set([
   '/index.html',
   '/styles.css',
   '/manifest.webmanifest',
+  '/icons/logo-rf-192.png',
+  '/icons/logo-rf-512.png',
   '/icons/icon-192.png',
   '/icons/icon-512.png',
   '/vendor/pdf.worker.min.js',
