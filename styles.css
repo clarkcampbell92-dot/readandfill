@@ -287,6 +287,10 @@ body {
   gap: 10px 14px;
 }
 
+body.floating-jump-open {
+  padding-bottom: 84px;
+}
+
 body.speech-dock-open {
   padding-bottom: 130px;
 }
@@ -1065,13 +1069,13 @@ html.dyslexia-friendly .big-select {
   transition: box-shadow 0.15s ease;
 }
 
+.field-card.is-filled {
+  border-color: var(--success);
+}
+
 .field-card:focus-within {
   border-color: var(--focus);
   box-shadow: inset 8px 0 0 var(--focus);
-}
-
-.field-card.is-filled {
-  border-color: var(--success);
 }
 
 .field-card.is-office {
@@ -1225,20 +1229,41 @@ html.dyslexia-friendly .big-select {
   gap: 10px;
 }
 
+.sig-pad-frame {
+  border: var(--border-w) solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  background: #ffffff;
+}
+
+.sig-pad-frame:focus-within {
+  outline: var(--focus-w) solid var(--focus);
+  outline-offset: 2px;
+}
+
 .sig-canvas {
+  display: block;
   width: 100%;
   height: 180px;
   background: #ffffff;
-  border: var(--border-w) solid var(--border);
-  border-radius: var(--radius);
   touch-action: none;
   cursor: crosshair;
 }
 
-/* Glare-free dark drawing surface in dark themes (still exports crisp dark ink onto the white PDF!) */
+/* Glare-free dark drawing surface in dark themes — inner canvas only so border & focus outline stay crisp! */
+html.theme-yellow-black .sig-pad-frame,
+html.theme-white-black .sig-pad-frame {
+  background: #080808;
+}
+
 html.theme-yellow-black .sig-canvas,
 html.theme-white-black .sig-canvas {
   filter: invert(1) hue-rotate(180deg);
+}
+
+html.theme-cream .sig-pad-frame,
+html.theme-cream .sig-canvas {
+  background: #fffdf5;
 }
 
 /* One-at-a-Time Focus View */
@@ -1709,9 +1734,9 @@ html.theme-white-black .sig-canvas {
     line-height: 1.2;
   }
   .step-num {
-    width: 26px;
-    height: 26px;
-    font-size: 0.75rem;
+    width: 1.9em;
+    height: 1.9em;
+    font-size: 0.78rem;
   }
   .main-container,
   .step-nav {
@@ -1792,12 +1817,38 @@ html.theme-white-black .sig-canvas {
   }
 }
 
+html.size-xlarge .speech-bar .speech-status-label,
+html.size-huge .speech-bar .speech-status-label,
 html.size-massive .speech-bar .speech-status-label {
   font-size: 18px;
 }
 
+html.size-xlarge .speech-bar .action-btn.small-btn,
+html.size-huge .speech-bar .action-btn.small-btn,
 html.size-massive .speech-bar .action-btn.small-btn {
   font-size: 16px;
   min-height: 44px;
   padding: 8px 12px;
+}
+
+html.size-huge .step-list,
+html.size-massive .step-list {
+  flex-wrap: wrap;
+}
+
+.download-success-banner {
+  margin-top: 14px;
+  padding: 14px 18px;
+  border-radius: var(--radius);
+  background: var(--input-bg);
+  border: 3px solid var(--success);
+  color: var(--success);
+  font-weight: 800;
+  font-size: 0.92rem;
+}
+
+.settings-drawer-footer {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 6px;
 }

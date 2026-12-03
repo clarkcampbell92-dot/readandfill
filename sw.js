@@ -6,17 +6,22 @@
    - Cache-first for vendored libraries & icons.
    ========================================================================== */
 
-const CACHE_NAME = 'readandfill-offline-v12';
+const CACHE_NAME = 'readandfill-offline-v13';
 const ASSETS = [
   './',
   './index.html',
   './styles.css',
   './manifest.webmanifest',
+  './fill-non-fillable-pdf',
+  './accessible-pdf-reader',
+  './private-pdf-filler',
+  './dyslexia-pdf-reader',
   './icons/logo-rf-192.png',
   './icons/logo-rf-512.png',
   './vendor/pdf.worker.min.js',
   './vendor/pdf.min.js',
   './vendor/pdf-lib.min.js',
+  './js/theme-init.js',
   './js/config.js',
   './js/pdf-analyzer.js',
   './js/pdf-writer.js',
@@ -29,6 +34,14 @@ const ALLOWED_PATHS = new Set([
   '/index.html',
   '/styles.css',
   '/manifest.webmanifest',
+  '/fill-non-fillable-pdf',
+  '/fill-non-fillable-pdf.html',
+  '/accessible-pdf-reader',
+  '/accessible-pdf-reader.html',
+  '/private-pdf-filler',
+  '/private-pdf-filler.html',
+  '/dyslexia-pdf-reader',
+  '/dyslexia-pdf-reader.html',
   '/icons/logo-rf-192.png',
   '/icons/logo-rf-512.png',
   '/icons/icon-192.png',
@@ -36,6 +49,7 @@ const ALLOWED_PATHS = new Set([
   '/vendor/pdf.worker.min.js',
   '/vendor/pdf.min.js',
   '/vendor/pdf-lib.min.js',
+  '/js/theme-init.js',
   '/js/config.js',
   '/js/pdf-analyzer.js',
   '/js/pdf-writer.js',
@@ -43,14 +57,22 @@ const ALLOWED_PATHS = new Set([
   '/js/app.js'
 ]);
 
+const SCOPE_BASE = (() => {
+  try {
+    return new URL(self.registration.scope).pathname.replace(/\/$/, '');
+  } catch (_) {
+    return '';
+  }
+})();
+
+const EXACT_PATHS = new Set(
+  [...ALLOWED_PATHS].map((p) => (p === '/' ? (SCOPE_BASE || '/') : SCOPE_BASE + p))
+);
+
 function isAllowedAsset(url) {
   if (url.protocol !== 'http:' && url.protocol !== 'https:') return false;
   if (url.origin !== self.location.origin) return false;
-  if (ALLOWED_PATHS.has(url.pathname)) return true;
-  for (const p of ALLOWED_PATHS) {
-    if (p !== '/' && url.pathname.endsWith(p)) return true;
-  }
-  return false;
+  return EXACT_PATHS.has(url.pathname);
 }
 
 self.addEventListener('install', (event) => {
@@ -76,13 +98,14 @@ self.addEventListener('fetch', (event) => {
 
   // Immutable vendored libraries & icons: cache-first with safe offline fallback
   if (url.pathname.includes('/vendor/') || url.pathname.includes('/icons/')) {
+    const canonicalKey = url.origin + url.pathname;
     event.respondWith(
-      caches.match(event.request, { ignoreSearch: true }).then((cached) => {
+      caches.match(canonicalKey, { ignoreSearch: true }).then((cached) => {
         if (cached) return cached;
         return fetch(event.request).then((response) => {
-          if (response && response.status === 200) {
+          if (response && response.status === 200 && response.type === 'basic') {
             const clone = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+            caches.open(CACHE_NAME).then((cache) => cache.put(canonicalKey, clone));
           }
           return response;
         }).catch(() => new Response('', { status: 503, statusText: 'Offline' }));
@@ -96,7 +119,7 @@ self.addEventListener('fetch', (event) => {
   event.respondWith(
     fetch(event.request, { cache: 'no-cache' })
       .then((response) => {
-        if (response && response.status === 200) {
+        if (response && response.status === 200 && response.type === 'basic') {
           const clone = response.clone();
           caches.open(CACHE_NAME).then((cache) => cache.put(canonicalKey, clone));
           return response;

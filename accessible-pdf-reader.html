@@ -7,16 +7,21 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'">
   <meta name="theme-color" content="#000000">
   <link rel="canonical" href="https://readandfill.com/accessible-pdf-reader">
-  <meta name="description" content="How to read and fill inaccessible PDFs with NVDA, JAWS, VoiceOver, or screen magnification. Free, 100% private in-browser tool with WCAG AAA themes and zero uploads.">
+  <meta name="description" content="Read and fill inaccessible PDFs with NVDA, JAWS, VoiceOver, or screen magnifiers. Free, private in-browser WCAG AAA tool with zero uploads.">
   <meta property="og:type" content="article">
   <meta property="og:url" content="https://readandfill.com/accessible-pdf-reader">
-  <meta property="og:title" content="Accessible PDF Reader & Form Filler for Screen Readers & Low Vision — Read & Fill">
+  <meta property="og:title" content="Accessible PDF Reader & Form Filler (NVDA, JAWS, VoiceOver)">
   <meta property="og:description" content="Turn flat, hard-to-read PDFs into large-print, high-contrast, NVDA/JAWS/VoiceOver-friendly forms right inside your browser with zero uploads.">
   <meta property="og:image" content="https://readandfill.com/icons/logo-rf-512.png">
-  <title>Accessible PDF Reader &amp; Form Filler for Screen Readers &amp; Low Vision — Read &amp; Fill</title>
-  <link rel="icon" type="image/png" sizes="192x192" href="icons/logo-rf-192.png">
-  <link rel="apple-touch-icon" href="icons/logo-rf-192.png">
-  <link rel="stylesheet" href="styles.css?v=11">
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="Accessible PDF Reader & Form Filler (NVDA, JAWS, VoiceOver)">
+  <meta name="twitter:description" content="Turn flat PDFs into large-print, high-contrast, NVDA/JAWS/VoiceOver-friendly forms privately in your browser.">
+  <meta name="twitter:image" content="https://readandfill.com/icons/logo-rf-512.png">
+  <title>Accessible PDF Reader &amp; Form Filler (NVDA, JAWS, VoiceOver)</title>
+  <link rel="icon" type="image/png" sizes="192x192" href="/icons/logo-rf-192.png">
+  <link rel="apple-touch-icon" href="/icons/logo-rf-192.png">
+  <link rel="stylesheet" href="/styles.css?v=13">
+  <script src="/js/theme-init.js?v=13"></script>
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -49,7 +54,7 @@
     <div class="top-bar-inner">
       <div class="brand-row">
         <a href="/" class="brand brand-home-link">
-          <img class="brand-mark-img" src="icons/logo-rf-192.png" alt="" aria-hidden="true" width="60" height="60">
+          <img class="brand-mark-img" src="/icons/logo-rf-192.png" alt="" aria-hidden="true" width="60" height="60">
           <div>
             <p class="brand-title">Read &amp; Fill</p>
             <p class="brand-subtitle">Accessible PDF Reader &amp; Form Filler</p>
@@ -94,6 +99,13 @@
         Your PDF never leaves your computer or phone. Read &amp; Fill enforces <code>connect-src 'none'</code> in your browser, uses on-device speech voices only, requires no account, and keeps working even if you turn on Airplane Mode.
       </p>
 
+      <h2>Frequently Asked Questions</h2>
+      <h3>Can I fill out a non-fillable PDF with NVDA, JAWS, or VoiceOver?</h3>
+      <p>Yes. Read &amp; Fill detects blank lines, checkboxes, split dates, and signature lines on digital flat PDFs and turns them into standard HTML text boxes, checkboxes, and radio buttons that work smoothly with NVDA, JAWS, and VoiceOver.</p>
+
+      <h3>Does Read &amp; Fill talk over my screen reader?</h3>
+      <p>No. Built-in mouse hover speech is turned off by default, decorative arrow icons are hidden from screen readers, and you can navigate directly with NVDA or VoiceOver without two voices speaking at once.</p>
+
       <div class="guide-cta-row">
         <a href="/" class="action-btn primary large-cta">Try Read &amp; Fill Free (No Account Needed)</a>
       </div>
@@ -108,7 +120,7 @@
     <nav class="footer-guides" aria-label="Guides">
       <a class="inline-link" href="/">Home</a> &middot;
       <a class="inline-link" href="/fill-non-fillable-pdf">Fill Non-Fillable PDF Free</a> &middot;
-      <a class="inline-link" href="/accessible-pdf-reader">Accessible PDF Guide</a> &middot;
+      <a class="inline-link" href="/accessible-pdf-reader" aria-current="page">Accessible PDF Guide</a> &middot;
       <a class="inline-link" href="/private-pdf-filler">Private Offline PDF Filler</a> &middot;
       <a class="inline-link" href="/dyslexia-pdf-reader">Dyslexia-Friendly PDF Reader</a>
     </nav>

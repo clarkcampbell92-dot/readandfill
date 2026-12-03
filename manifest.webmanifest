@@ -2,8 +2,8 @@
   "name": "Read & Fill — Private Accessible PDF Reader & Form Filler",
   "short_name": "Read & Fill",
   "description": "Turn any PDF into a large-print, high-contrast, screen-reader-friendly document or form 100% privately on your device.",
-  "start_url": "./index.html",
-  "scope": "./",
+  "start_url": "/",
+  "scope": "/",
   "display": "standalone",
   "background_color": "#000000",
   "theme_color": "#000000",
@@ -19,6 +19,14 @@
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any maskable"
+    }
+  ],
+  "file_handlers": [
+    {
+      "action": "/",
+      "accept": {
+        "application/pdf": [".pdf"]
+      }
     }
   ]
 }

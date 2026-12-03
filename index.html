@@ -14,11 +14,14 @@
   <meta property="og:description" content="Fill flat or fillable PDFs free without Adobe Acrobat or cloud uploads. High-contrast, screen-reader and dyslexia friendly, works offline in Airplane Mode.">
   <meta property="og:image" content="https://readandfill.com/icons/logo-rf-512.png">
   <meta name="twitter:card" content="summary">
-  <title>Read &amp; Fill — Free Private PDF Form Filler &amp; Accessible Reader</title>
+  <meta name="twitter:title" content="Free Private PDF Filler & Accessible Reader | Read & Fill">
+  <meta name="twitter:description" content="Fill flat or fillable PDFs free without Adobe Acrobat or cloud uploads. Built for NVDA, JAWS, VoiceOver, low vision, and dyslexia.">
+  <meta name="twitter:image" content="https://readandfill.com/icons/logo-rf-512.png">
+  <title>Free Private PDF Filler &amp; Accessible Reader | Read &amp; Fill</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/png" sizes="192x192" href="icons/logo-rf-192.png">
   <link rel="apple-touch-icon" href="icons/logo-rf-192.png">
-  <link rel="stylesheet" href="styles.css?v=12">
+  <link rel="stylesheet" href="styles.css?v=13">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -58,7 +61,7 @@
         <div class="brand">
           <img class="brand-mark-img" src="icons/logo-rf-192.png" alt="" aria-hidden="true" width="60" height="60">
           <div>
-            <h1 class="brand-title">Read &amp; Fill</h1>
+            <p class="brand-title">Read &amp; Fill</p>
             <p class="brand-subtitle">Accessible PDF Reader &amp; Form Filler</p>
           </div>
         </div>
@@ -149,6 +152,12 @@
           <p class="muted-note small-helper">
             Off by default so it won't talk over NVDA, JAWS, or VoiceOver. Turn on if you do not use a screen reader.
           </p>
+
+          <div class="settings-drawer-footer">
+            <button type="button" id="close-settings-btn" class="action-btn secondary small-btn">
+              Close Settings
+            </button>
+          </div>
         </div>
       </div>
     </div>
@@ -196,9 +205,9 @@
     <!-- ==================== STEP 1: OPEN LOCAL PDF ==================== -->
     <section id="view-upload" class="screen" aria-labelledby="upload-heading">
       <div class="hero-card">
-        <h2 id="upload-heading" class="section-heading">Open any PDF privately on your device</h2>
+        <h1 id="upload-heading" class="section-heading">Open any PDF privately on your device</h1>
         <p class="lead-text">
-          Read &amp; Fill turns any PDF into a large-print, high-contrast document and accessible form right inside your browser—listen aloud, save a screen-reader-friendly copy, or fill it out and save back to the original PDF.
+          Read &amp; Fill turns any PDF into a large-print, high-contrast document and accessible form right inside your browser—listen aloud, save an easy-to-read copy, or fill it out and save a brand-new filled copy (your original PDF stays untouched).
         </p>
 
         <div id="drop-zone" class="drop-zone" role="region" aria-label="Open local PDF area">
@@ -237,10 +246,10 @@
         <div class="trust-box">
           <h3>How do I know this is safe for medical or financial PDFs?</h3>
           <ul class="clean-list">
-            <li><strong>Your file never leaves your device:</strong> Clicking "Choose PDF File" opens the PDF directly inside your own browser—zero bytes are sent over the internet.</li>
+            <li><strong>Your file never leaves your device:</strong> Clicking "Choose PDF File" opens the PDF directly inside your own browser—nothing is ever sent over the internet.</li>
             <li><strong>Prove it yourself in 5 seconds:</strong> Once this page loads, turn off your Wi-Fi or turn on Airplane Mode. Read &amp; Fill still works 100%.</li>
-            <li><strong>Browser-enforced network lock:</strong> This site sends a strict security policy (<code>connect-src 'none'</code>) that physically blocks outgoing data requests, and Read Aloud uses only on-device voices.</li>
-            <li><strong>Nothing saved after you leave:</strong> Zero accounts, zero cookies, zero tracking. Clicking <em>Clear &amp; Start Over</em> or closing this tab wipes all document data from memory.</li>
+            <li><strong>Built-in internet lock:</strong> Your browser is locked from sending your form anywhere online, and Read Aloud uses only on-device voices.</li>
+            <li><strong>Nothing saved after you leave:</strong> Zero accounts, zero cookies, zero tracking. Clicking <em>Clear &amp; Start Over</em> or closing this tab erases your document from this page.</li>
           </ul>
           <div class="trust-actions">
             <button type="button" id="open-privacy-from-upload-btn" class="action-btn secondary small-btn">
@@ -342,7 +351,15 @@
       <div id="encrypted-notice" class="warning-card hidden" role="note">
         <h3>This PDF has editing restrictions</h3>
         <p>
-          You can read it aloud and export an accessible copy (.html or .txt) cleanly, but saving filled answers directly back into a restricted PDF may not work in all PDF viewers. Double-check the visual preview on Step 3 before sending.
+          You can read it aloud and export an accessible copy cleanly, but saving filled answers directly back into a restricted PDF may not work in all PDF viewers. If your downloaded copy looks blank, print the original PDF to a new PDF first and open that copy here.
+        </p>
+      </div>
+
+      <!-- XFA Dynamic Form Notice -->
+      <div id="xfa-notice" class="warning-card hidden" role="note">
+        <h3>This PDF uses special Adobe XFA formatting</h3>
+        <p>
+          Some government or IRS forms use Adobe-only XFA formatting that browsers cannot fully edit. Check the visual preview on Step 3 before sending—if answers are missing, print the blank PDF to a standard PDF first or use Adobe Reader.
         </p>
       </div>
 
@@ -468,6 +485,8 @@
           </button>
         </div>
 
+        <div id="download-success-banner" class="download-success-banner hidden" role="status"></div>
+
         <!-- Large-Print Screen-Reader Review of All Entered Answers -->
         <div class="answers-review-section" role="region" aria-labelledby="answers-review-heading">
           <div class="answers-review-header">
@@ -488,7 +507,7 @@
         </div>
 
         <div id="support-nudge-box" class="support-nudge hidden">
-          <span>Read &amp; Fill is 100% free and private forever. Did this save you time?</span>
+          <span>Read &amp; Fill is 100% free and private forever (100% optional — you never have to pay to download). Did this save you time?</span>
           <button type="button" id="open-donate-step3-btn" class="action-btn secondary small-btn">
             Support This Project
           </button>
@@ -526,8 +545,8 @@
 
   <footer class="app-footer" role="contentinfo">
     <p>Read &amp; Fill runs 100% offline in your browser. Zero tracking, zero cloud storage, zero accounts.</p>
-    <p id="footer-contact-line" class="footer-contact hidden">
-      Accessibility feedback or questions: <a id="footer-contact-link" class="inline-link" href="#"></a>
+    <p id="footer-contact-line" class="footer-contact">
+      Accessibility feedback or questions: <a id="footer-contact-link" class="inline-link" href="mailto:hello@readandfill.com">hello@readandfill.com</a>
     </p>
     <div class="footer-actions">
       <button type="button" id="footer-privacy-btn" class="action-btn secondary small-btn">
@@ -569,19 +588,27 @@
         Don't take our word for it. Now that this page has loaded, <strong>turn off your Wi-Fi or turn on Airplane Mode</strong>. You can still open a PDF, read or fill it out, and download your finished file—proving nothing ever leaves your device.
       </p>
 
-      <h3>Common Questions from Wary Users</h3>
+      <h3>Your Privacy Questions, Answered Simply</h3>
       <ul class="clean-list">
-        <li><strong>"When I click Choose PDF File, isn't that sending my file to your server?"</strong><br>No. Your browser reads the file straight from your hard drive into temporary memory on your device. Zero bytes cross the internet.</li>
-        <li><strong>"Could you or anyone else see my medical, SSN, or credit card details?"</strong><br>No—it is technically impossible. Read &amp; Fill has no backend server, no database, no login, no analytics, and blocks cloud TTS voices.</li>
-        <li><strong>"How can technical users verify this?"</strong><br>Press <strong>F12 &rarr; Network tab</strong> while opening and filling a PDF—you will see zero outgoing requests. The page also enforces <code>connect-src 'none'</code> in your browser.</li>
-        <li><strong>"What happens to my info when I'm done?"</strong><br>Clicking <em>Clear &amp; Start Over</em> or closing this tab wipes all PDF bytes and answers from memory immediately. Only your display settings (text size, colors, voice speed) are saved locally.</li>
+        <li><strong>"When I click Choose PDF File, isn't that sending my file online?"</strong><br>No. Your browser opens the file directly from your own device—nothing is uploaded over the internet.</li>
+        <li><strong>"Could anyone else see my medical, SSN, or credit card details?"</strong><br>No. Read &amp; Fill has no account system, no storage server, no tracking, and uses only on-device speech voices.</li>
+        <li><strong>"Will this change or ruin my original blank PDF?"</strong><br>No. Downloading creates a brand-new filled copy in your Downloads folder and leaves your original file untouched.</li>
+        <li><strong>"What happens to my info when I'm done?"</strong><br>Clicking <em>Clear &amp; Start Over</em> or closing this tab clears your document and answers from this page. Only your display settings (text size, colors, voice speed) are remembered locally.</li>
       </ul>
 
-      <div id="privacy-github-wrap" class="dialog-link-box hidden">
-        <a id="privacy-github-link" class="action-btn primary" href="#" target="_blank" rel="noopener noreferrer">
-          Verify Open-Source Code on GitHub
-        </a>
-      </div>
+      <details class="key-info-card">
+        <summary class="key-info-summary">For Tech Experts &amp; Auditors (Open-Source Code &amp; F12 Proof)</summary>
+        <div class="key-info-body">
+          <p class="zero-margin">
+            Press <strong>F12 &rarr; Network tab</strong> while opening and filling a PDF—you will see zero outgoing requests. The page enforces <code>Content-Security-Policy: connect-src 'none'; form-action 'none'</code>, disables cloud TTS voices, sets <code>autocomplete="off"</code>, strips embedded PDF scripts on save, and clears buffers on reset or page navigation.
+          </p>
+          <div id="privacy-github-wrap" class="dialog-link-box">
+            <a id="privacy-github-link" class="action-btn secondary small-btn" href="https://github.com/clarkcampbell92-dot/readandfill" target="_blank" rel="noopener noreferrer">
+              Verify Open-Source Code on GitHub
+            </a>
+          </div>
+        </div>
+      </details>
 
       <div class="dialog-footer-actions">
         <button type="button" id="clear-prefs-btn" class="action-btn secondary small-btn">
@@ -692,10 +719,10 @@
   <script src="vendor/pdf-lib.min.js"></script>
 
   <!-- Read & Fill Config & Modules -->
-  <script src="js/config.js?v=12"></script>
-  <script src="js/pdf-analyzer.js?v=12"></script>
-  <script src="js/pdf-writer.js?v=12"></script>
-  <script src="js/demo-pdfs.js?v=12"></script>
-  <script src="js/app.js?v=12"></script>
+  <script src="js/config.js?v=13"></script>
+  <script src="js/pdf-analyzer.js?v=13"></script>
+  <script src="js/pdf-writer.js?v=13"></script>
+  <script src="js/demo-pdfs.js?v=13"></script>
+  <script src="js/app.js?v=13"></script>
 </body>
 </html>

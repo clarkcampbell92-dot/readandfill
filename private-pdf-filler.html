@@ -7,16 +7,21 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'">
   <meta name="theme-color" content="#000000">
   <link rel="canonical" href="https://readandfill.com/private-pdf-filler">
-  <meta name="description" content="Client-side, zero-upload offline PDF form filler for medical, tax, therapy, and financial PDFs. Fill and sign locally in your browser—even air-gapped in Airplane Mode.">
+  <meta name="description" content="Fill medical, tax, and financial PDFs privately without uploading them. Runs 100% locally in your browser and works offline in Airplane Mode.">
   <meta property="og:type" content="article">
   <meta property="og:url" content="https://readandfill.com/private-pdf-filler">
-  <meta property="og:title" content="Private Offline PDF Form Filler (Zero Uploads, Client-Side) — Read & Fill">
+  <meta property="og:title" content="Private Offline PDF Form Filler (Zero Uploads) | Read & Fill">
   <meta property="og:description" content="Fill medical, tax, and financial PDFs locally in your browser with zero uploads. Works air-gapped in Airplane Mode.">
   <meta property="og:image" content="https://readandfill.com/icons/logo-rf-512.png">
-  <title>Private Offline PDF Form Filler (No Upload, Client-Side) — Read &amp; Fill</title>
-  <link rel="icon" type="image/png" sizes="192x192" href="icons/logo-rf-192.png">
-  <link rel="apple-touch-icon" href="icons/logo-rf-192.png">
-  <link rel="stylesheet" href="styles.css?v=11">
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="Private Offline PDF Form Filler (Zero Uploads) | Read & Fill">
+  <meta name="twitter:description" content="Fill medical, tax, and financial PDFs locally in your browser with zero uploads—works in Airplane Mode.">
+  <meta name="twitter:image" content="https://readandfill.com/icons/logo-rf-512.png">
+  <title>Private Offline PDF Form Filler (Zero Uploads) | Read &amp; Fill</title>
+  <link rel="icon" type="image/png" sizes="192x192" href="/icons/logo-rf-192.png">
+  <link rel="apple-touch-icon" href="/icons/logo-rf-192.png">
+  <link rel="stylesheet" href="/styles.css?v=13">
+  <script src="/js/theme-init.js?v=13"></script>
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -49,7 +54,7 @@
     <div class="top-bar-inner">
       <div class="brand-row">
         <a href="/" class="brand brand-home-link">
-          <img class="brand-mark-img" src="icons/logo-rf-192.png" alt="" aria-hidden="true" width="60" height="60">
+          <img class="brand-mark-img" src="/icons/logo-rf-192.png" alt="" aria-hidden="true" width="60" height="60">
           <div>
             <p class="brand-title">Read &amp; Fill</p>
             <p class="brand-subtitle">Accessible PDF Reader &amp; Form Filler</p>
@@ -89,6 +94,13 @@
         <li><strong>Open-source code:</strong> Anyone can inspect the full code on GitHub or check the built-in <em>Live Browser Network Audit</em> inside the site's privacy popup.</li>
       </ul>
 
+      <h2>Frequently Asked Questions</h2>
+      <h3>Is it safe to fill out medical or financial PDFs in Read &amp; Fill?</h3>
+      <p>Yes. Read &amp; Fill processes your PDF strictly inside your browser's temporary memory on your own device. Zero bytes are uploaded to any server, outgoing network requests are blocked via Content-Security-Policy connect-src 'none', and all data is cleared from memory when you close the tab or click Clear &amp; Start Over.</p>
+
+      <h3>How can I prove Read &amp; Fill does not upload my PDF?</h3>
+      <p>Once readandfill.com loads, turn off your Wi-Fi or turn on Airplane Mode. You can still open a PDF, fill out every field, sign it, and download the finished PDF completely offline.</p>
+
       <div class="guide-cta-row">
         <a href="/" class="action-btn primary large-cta">Open Read &amp; Fill (100% Free &amp; Offline)</a>
       </div>
@@ -104,7 +116,7 @@
       <a class="inline-link" href="/">Home</a> &middot;
       <a class="inline-link" href="/fill-non-fillable-pdf">Fill Non-Fillable PDF Free</a> &middot;
       <a class="inline-link" href="/accessible-pdf-reader">Accessible PDF Guide</a> &middot;
-      <a class="inline-link" href="/private-pdf-filler">Private Offline PDF Filler</a> &middot;
+      <a class="inline-link" href="/private-pdf-filler" aria-current="page">Private Offline PDF Filler</a> &middot;
       <a class="inline-link" href="/dyslexia-pdf-reader">Dyslexia-Friendly PDF Reader</a>
     </nav>
   </footer>
