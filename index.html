@@ -17,7 +17,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/png" sizes="192x192" href="icons/logo-rf-192.png">
   <link rel="apple-touch-icon" href="icons/logo-rf-192.png">
-  <link rel="stylesheet" href="styles.css?v=6">
+  <link rel="stylesheet" href="styles.css?v=8">
 </head>
 <body>
   <a href="#main-content" class="skip-link">Skip to main content</a>
@@ -117,13 +117,13 @@
     <span id="speech-status-label" class="speech-status-label">Reading aloud...</span>
     <div class="speech-bar-actions">
       <button type="button" id="rewind-speech-btn" class="action-btn secondary small-btn">
-        &cularr; Back 15s
+        <span aria-hidden="true">&cularr;</span> Back 15s
       </button>
       <button type="button" id="pause-speech-btn" class="action-btn primary small-btn">
         Pause (Alt+P)
       </button>
       <button type="button" id="forward-speech-btn" class="action-btn secondary small-btn">
-        Forward 15s &curarr;
+        Forward 15s <span aria-hidden="true">&curarr;</span>
       </button>
       <button type="button" id="stop-speech-btn" class="action-btn secondary small-btn">
         Stop (Esc)
@@ -232,7 +232,7 @@
               Read Whole PDF Aloud
             </button>
             <button type="button" id="jump-first-field-btn" class="action-btn primary">
-              Start Filling Form &darr;
+              Start Filling Form <span aria-hidden="true">&darr;</span>
             </button>
             <button type="button" id="start-over-btn" class="action-btn secondary small-btn">
               Wipe &amp; Open Different PDF
@@ -260,7 +260,7 @@
 
             <div class="mode-quick-actions">
               <button type="button" id="jump-next-section-btn" class="action-btn secondary small-btn">
-                Next Fillable Section &rarr;
+                Next Fillable Section <span aria-hidden="true">&rarr;</span>
               </button>
               <button type="button" id="toggle-form-options-btn" class="action-btn secondary small-btn" aria-expanded="false" aria-controls="form-options-drawer">
                 More Options
@@ -355,10 +355,10 @@
           <span id="focus-counter" class="focus-counter">Item 1 of 1</span>
           <div class="focus-quick-jumps">
             <button type="button" id="focus-next-reading-btn" class="action-btn secondary small-btn">
-              Next Reading Section &rarr;
+              Next Reading Section <span aria-hidden="true">&rarr;</span>
             </button>
             <button type="button" id="focus-next-section-btn" class="action-btn secondary small-btn">
-              Next Fillable Section &rarr;
+              Next Fillable Section <span aria-hidden="true">&rarr;</span>
             </button>
             <button type="button" id="focus-next-unfilled-btn" class="action-btn secondary small-btn">
               Next Empty Field
@@ -370,14 +370,14 @@
 
         <div class="focus-nav-bottom">
           <button type="button" id="focus-prev-btn" class="action-btn secondary nav-big-btn">
-            &larr; Previous
+            <span aria-hidden="true">&larr;</span> Previous
           </button>
           <button type="button" id="focus-next-btn" class="action-btn primary nav-big-btn">
-            Next &rarr;
+            Next <span aria-hidden="true">&rarr;</span>
           </button>
         </div>
         <p class="shortcut-hint">
-          Shortcuts: <strong>Enter</strong> moves to next item &middot; <strong>Alt + Left / Right</strong> Previous/Next &middot; <strong>Alt + N</strong> Next Fillable Section &middot; <strong>Alt + P</strong> Pause Reading &middot; <strong>Esc</strong> Stop Reading
+          Shortcuts: <strong>Enter</strong> moves to next item &middot; <strong>Alt + Left / Right</strong> Previous/Next &middot; <strong>Alt + J</strong> Next Fillable Field &middot; <strong>Alt + N</strong> Next Fillable Section &middot; <strong>Alt + P</strong> Pause Reading &middot; <strong>Esc</strong> Stop Reading
         </p>
       </div>
 
@@ -392,10 +392,15 @@
             Download Accessible Copy (.html)
           </button>
           <button type="button" id="preview-pdf-btn" class="action-btn primary large-cta">
-            Review &amp; Preview Filled PDF &rarr;
+            Review &amp; Preview Filled PDF <span aria-hidden="true">&rarr;</span>
           </button>
         </div>
       </div>
+
+      <!-- Always-Reachable Floating Quick-Jump Button (Whole Document Mode) -->
+      <button type="button" id="floating-next-field-btn" class="floating-next-btn hidden" title="Jump to next fillable field (Alt+J)">
+        Jump to Next Fillable Field <span aria-hidden="true">&darr;</span>
+      </button>
     </section>
 
     <!-- ==================== STEP 3: REVIEW & DOWNLOAD ==================== -->
@@ -414,7 +419,7 @@
             Print Filled PDF
           </button>
           <button type="button" id="back-to-edit-btn" class="action-btn secondary">
-            &larr; Go Back and Edit
+            <span aria-hidden="true">&larr;</span> Go Back and Edit
           </button>
           <button type="button" id="clear-all-btn" class="action-btn secondary">
             Clear &amp; Start Over
@@ -576,6 +581,7 @@
         <li><strong>Tab / Shift + Tab:</strong> Move cleanly between controls and form fields.</li>
         <li><strong>Enter (inside a text box in One-at-a-Time mode):</strong> Advance to the next item.</li>
         <li><strong>Alt + Left / Right Arrow:</strong> Previous / Next item in One-at-a-Time mode (when not editing text on macOS).</li>
+        <li><strong>Alt + J:</strong> Jump straight to the next fillable field below your current spot.</li>
         <li><strong>Alt + N:</strong> Jump straight to the next fillable section.</li>
         <li><strong>Voice Dictation:</strong> Built-in OS dictation (<code>Win + H</code> on Windows, Mac Dictation, or phone mic key) works in every text box. <em>Note: OS dictation is handled by your operating system and may use cloud speech unless offline dictation is enabled in your OS settings.</em></li>
       </ul>
@@ -630,10 +636,10 @@
   <script src="vendor/pdf-lib.min.js"></script>
 
   <!-- Read & Fill Config & Modules -->
-  <script src="js/config.js?v=5"></script>
-  <script src="js/pdf-analyzer.js?v=5"></script>
-  <script src="js/pdf-writer.js?v=5"></script>
-  <script src="js/demo-pdfs.js?v=5"></script>
-  <script src="js/app.js?v=5"></script>
+  <script src="js/config.js?v=8"></script>
+  <script src="js/pdf-analyzer.js?v=8"></script>
+  <script src="js/pdf-writer.js?v=8"></script>
+  <script src="js/demo-pdfs.js?v=8"></script>
+  <script src="js/app.js?v=8"></script>
 </body>
 </html>

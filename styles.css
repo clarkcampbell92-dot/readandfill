@@ -287,6 +287,37 @@ body.speech-dock-open {
   padding-bottom: 130px;
 }
 
+/* Always-Reachable Floating Quick-Jump Button (Step 2 Whole Document Mode) */
+.floating-next-btn {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 900;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 54px;
+  padding: 12px 20px;
+  font-family: inherit;
+  font-size: 0.85rem;
+  font-weight: 900;
+  background: var(--accent);
+  color: var(--accent-text);
+  border: var(--border-w) solid var(--border);
+  border-radius: 999px;
+  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.65);
+  cursor: pointer;
+}
+
+.floating-next-btn:hover {
+  background: var(--accent-hover);
+}
+
+body.speech-dock-open .floating-next-btn {
+  bottom: 104px;
+}
+
 .speech-status-label {
   font-size: 0.85rem;
   font-weight: 900;
@@ -914,8 +945,17 @@ body.speech-dock-open {
   line-height: 1.55;
 }
 
+.signing-statement-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
 .signing-statement-title {
-  margin: 0 0 6px;
+  margin: 0;
   font-size: 0.78rem;
   font-weight: 900;
   text-transform: uppercase;
@@ -1597,6 +1637,18 @@ body.speech-dock-open {
   }
   body.speech-dock-open {
     padding-bottom: 160px;
+  }
+  .floating-next-btn {
+    right: 12px;
+    bottom: 12px;
+    left: 12px;
+    width: auto;
+    min-height: 48px;
+    padding: 10px 14px;
+    font-size: 0.8rem;
+  }
+  body.speech-dock-open .floating-next-btn {
+    bottom: 146px;
   }
   .focus-nav-bottom {
     flex-direction: column-reverse;
