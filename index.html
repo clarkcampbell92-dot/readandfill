@@ -82,7 +82,7 @@
             Keyboard &amp; Screen Reader Tips
           </button>
 
-          <button type="button" id="quick-view-toggle-btn" class="action-btn secondary small-btn" aria-pressed="false" aria-label="Switch to Standard Light View">
+          <button type="button" id="quick-view-toggle-btn" class="action-btn secondary small-btn" aria-label="Standard View — switch to light mode">
             Standard View
           </button>
         </div>
@@ -365,8 +365,16 @@
       <!-- XFA Dynamic Form Notice -->
       <div id="xfa-notice" class="warning-card hidden" role="note">
         <h3>This PDF uses special Adobe XFA formatting</h3>
-        <p>
+        <p id="xfa-notice-text">
           Some government or IRS forms use Adobe-only XFA formatting that browsers cannot fully edit. Check the visual preview on Step 3 before sending—if answers are missing, print the blank PDF to a standard PDF first or use Adobe Reader.
+        </p>
+      </div>
+
+      <!-- Existing Cryptographic Digital Signature Notice -->
+      <div id="signed-pdf-notice" class="warning-card hidden" role="note">
+        <h3>This PDF already has a digital certificate signature</h3>
+        <p>
+          Read &amp; Fill will not overwrite the existing signature field, and you can read or export an accessible copy safely. Note that saving a rewritten copy of a cryptographically signed PDF can invalidate its original digital certificate—keep the original file if a verified certificate is required.
         </p>
       </div>
 
@@ -439,7 +447,7 @@
             Choose a Different PDF
           </button>
         </div>
-        <div id="ocr-progress-wrap" class="ocr-progress-wrap hidden" role="status" aria-live="polite">
+        <div id="ocr-progress-wrap" class="ocr-progress-wrap hidden">
           <div class="progress-meta">
             <span id="ocr-progress-text">Preparing private on-device OCR...</span>
             <span id="ocr-progress-percent">0%</span>
@@ -551,6 +559,7 @@
         </div>
 
         <div id="download-success-banner" class="download-success-banner hidden" role="status"></div>
+        <div id="write-warning-banner" class="warning-card hidden" role="alert" style="margin-top: 14px;"></div>
 
         <!-- Large-Print Screen-Reader Review of All Entered Answers -->
         <div class="answers-review-section" role="region" aria-labelledby="answers-review-heading">
@@ -663,7 +672,7 @@
       <ul class="clean-list">
         <li><strong>"When I click Choose PDF or Photo, isn't that sending my file online?"</strong><br>No. Your browser opens the PDF or photo directly from your own device—nothing is uploaded over the internet.</li>
         <li><strong>"Does On-Device OCR for scanned PDFs send my pages to a cloud server?"</strong><br>No. The first time you run OCR, your browser loads a small ~6 MB English reading engine directly from this site and caches it offline. Your scanned pages and photos never leave your device.</li>
-        <li><strong>"Could anyone else see my medical, SSN, or credit card details?"</strong><br>No. Read &amp; Fill has no account system, no storage server, no tracking, and uses only on-device speech voices.</li>
+        <li><strong>"Could anyone else see my medical, SSN, or credit card details?"</strong><br>No from Read &amp; Fill: there is no account system, no storage server, no tracking, browser spellcheck is turned off on form fields, and Read Aloud uses only on-device voices. <em>(Note: third-party browser extensions like Grammarly or OS cloud dictation are controlled by your own browser/device settings.)</em></li>
         <li><strong>"Will this change or ruin my original blank PDF?"</strong><br>No. Downloading creates a brand-new filled copy in your Downloads folder and leaves your original file untouched.</li>
         <li><strong>"What happens to my info when I'm done?"</strong><br>Clicking <em>Clear &amp; Start Over</em> or closing this tab clears your document and answers from this page. Only your display settings (text size, colors, voice speed) are remembered locally.</li>
       </ul>
@@ -672,7 +681,7 @@
         <summary class="key-info-summary">For Tech Experts &amp; Auditors (Open-Source Code &amp; F12 Proof)</summary>
         <div class="key-info-body">
           <p class="zero-margin">
-            Press <strong>F12 &rarr; Network tab</strong> while opening and filling a PDF—you will see zero outgoing requests. The main page enforces <code>Content-Security-Policy: connect-src 'none'; form-action 'none'</code>, disables cloud TTS voices, sets <code>autocomplete="off"</code>, strips embedded PDF scripts on save, and clears buffers on reset or page navigation. When you opt into On-Device OCR, an isolated self-hosted Web Worker (<code>/vendor/ocr/worker.min.js</code>, <code>workerBlobURL: false</code>, <code>cacheMethod: 'none'</code>) loads only local <code>'self'</code> WASM/model files (0 external domains, 0 IndexedDB writes) and caches them via Service Worker for Airplane Mode.
+            Press <strong>F12 &rarr; Network tab</strong> while opening and filling a PDF—you will see zero outgoing requests. The main page enforces <code>Content-Security-Policy: connect-src 'none'; form-action 'none'</code>, disables cloud TTS voices and browser spellcheck on form inputs, sets <code>autocomplete="off"</code>, strips embedded PDF scripts/actions (catalog, page, annotation, and field <code>/AA</code>, <code>/OpenAction</code>, <code>/JavaScript</code>, <code>/Launch</code>) on save, and clears buffers on reset or page navigation. When you opt into On-Device OCR, an isolated self-hosted Web Worker (<code>/vendor/ocr/worker.min.js</code>, <code>workerBlobURL: false</code>, <code>cacheMethod: 'none'</code>) loads only local <code>'self'</code> WASM/model files (0 external domains, 0 IndexedDB writes) and caches them in a persistent Service Worker cache (<code>readandfill-ocr-v1</code>) for Airplane Mode.
           </p>
           <div id="privacy-github-wrap" class="dialog-link-box">
             <a id="privacy-github-link" class="action-btn secondary small-btn" href="https://github.com/clarkcampbell92-dot/readandfill" target="_blank" rel="noopener noreferrer">
@@ -797,17 +806,16 @@
     </div>
   </dialog>
 
-  <!-- Offline Vendored PDF Libraries -->
-  <script src="vendor/pdf.worker.min.js"></script>
+  <!-- Offline Vendored PDF Libraries (pdf.worker.min.js runs in a real background Web Worker!) -->
   <script src="vendor/pdf.min.js"></script>
   <script src="vendor/pdf-lib.min.js"></script>
 
   <!-- Read & Fill Config & Modules -->
-  <script src="js/config.js?v=16"></script>
-  <script src="js/ocr-engine.js?v=16"></script>
-  <script src="js/pdf-analyzer.js?v=16"></script>
-  <script src="js/pdf-writer.js?v=16"></script>
-  <script src="js/demo-pdfs.js?v=16"></script>
-  <script src="js/app.js?v=16"></script>
+  <script src="js/config.js?v=17"></script>
+  <script src="js/ocr-engine.js?v=17"></script>
+  <script src="js/pdf-analyzer.js?v=17"></script>
+  <script src="js/pdf-writer.js?v=17"></script>
+  <script src="js/demo-pdfs.js?v=17"></script>
+  <script src="js/app.js?v=17"></script>
 </body>
 </html>

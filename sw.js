@@ -1,15 +1,16 @@
 /* ==========================================================================
-   Read & Fill — Offline-Capable Service Worker (PWA)
+   Read & Fill — Offline-Capable Service Worker (PWA, v17)
    - Allowlists only app-shell files for caching (user PDFs never touch cache).
-   - Network-first for HTML/CSS/JS so updates ship immediately when online,
-     falling back seamlessly to cache when offline / Airplane Mode.
-   - Cache-first for vendored libraries & icons.
+   - Stores /vendor/ocr/* in a separate persistent cache (`readandfill-ocr-v1`)
+     so app-shell updates never erase the user's cached offline OCR engine.
+   - Network-first for HTML/CSS/JS; cache-first for vendored libraries & icons.
    ========================================================================== */
 
-const CACHE_NAME = 'readandfill-offline-v16';
+const CACHE_NAME = 'readandfill-offline-v17';
+const OCR_CACHE_NAME = 'readandfill-ocr-v1';
+
 const ASSETS = [
   './',
-  './index.html',
   './styles.css',
   './manifest.webmanifest',
   './fill-non-fillable-pdf',
@@ -93,7 +94,11 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
+      Promise.all(
+        keys
+          .filter((k) => k.startsWith('readandfill-offline-') && k !== CACHE_NAME)
+          .map((k) => caches.delete(k))
+      )
     ).then(() => self.clients.claim())
   );
 });
@@ -103,32 +108,53 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
   if (!isAllowedAsset(url)) return;
 
-  // Immutable vendored libraries & icons: cache-first with safe offline fallback
-  if (url.pathname.includes('/vendor/') || url.pathname.includes('/icons/')) {
-    const canonicalKey = url.origin + url.pathname;
+  const canonicalKey = url.origin + url.pathname;
+
+  // Persistent OCR engine & language assets: cache-first in dedicated OCR_CACHE_NAME
+  if (url.pathname.includes('/vendor/ocr/')) {
     event.respondWith(
-      caches.match(canonicalKey, { ignoreSearch: true }).then((cached) => {
-        if (cached) return cached;
-        return fetch(event.request).then((response) => {
-          if (response && response.status === 200 && response.type === 'basic') {
-            const clone = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(canonicalKey, clone));
-          }
-          return response;
-        }).catch(() => new Response('', { status: 503, statusText: 'Offline' }));
-      })
+      caches.open(OCR_CACHE_NAME).then((ocrCache) =>
+        ocrCache.match(canonicalKey, { ignoreSearch: true }).then((cached) => {
+          if (cached) return cached;
+          return fetch(event.request).then((response) => {
+            if (response && response.status === 200 && response.type === 'basic') {
+              const clone = response.clone();
+              event.waitUntil(ocrCache.put(canonicalKey, clone));
+            }
+            return response;
+          }).catch(() => new Response('', { status: 503, statusText: 'Offline' }));
+        })
+      )
     );
     return;
   }
 
-  // App shell (HTML, CSS, JS, manifest): network-first with cache revalidation, falling back to cache when offline or 5xx
-  const canonicalKey = url.origin + url.pathname;
+  // Immutable vendored PDF libraries & icons: cache-first with safe offline fallback
+  if (url.pathname.includes('/vendor/') || url.pathname.includes('/icons/')) {
+    event.respondWith(
+      caches.open(CACHE_NAME).then((appCache) =>
+        appCache.match(canonicalKey, { ignoreSearch: true }).then((cached) => {
+          if (cached) return cached;
+          return fetch(event.request).then((response) => {
+            if (response && response.status === 200 && response.type === 'basic') {
+              const clone = response.clone();
+              event.waitUntil(appCache.put(canonicalKey, clone));
+            }
+            return response;
+          }).catch(() => new Response('', { status: 503, statusText: 'Offline' }));
+        })
+      )
+    );
+    return;
+  }
+
+  // App shell (HTML, CSS, JS, manifest): network-first with cache revalidation
   event.respondWith(
     fetch(event.request, { cache: 'no-cache' })
       .then((response) => {
         if (response && response.status === 200 && response.type === 'basic') {
           const clone = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(canonicalKey, clone));
+          event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.put(canonicalKey, clone)));
           return response;
         }
         if (response && response.status >= 500) {
@@ -138,7 +164,7 @@ self.addEventListener('fetch', (event) => {
       })
       .catch(() => caches.match(canonicalKey, { ignoreSearch: true }).then((cached) => {
         if (cached) return cached;
-        if (event.request.mode === 'navigate') return caches.match('./index.html');
+        if (event.request.mode === 'navigate') return caches.match('./');
         return new Response('', { status: 503, statusText: 'Offline' });
       }))
   );
