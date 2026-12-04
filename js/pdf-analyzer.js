@@ -106,8 +106,10 @@ window.ClearFormAnalyzer = (function () {
     const numPages = pdfJsDoc.numPages;
 
     // Extract AcroForm metadata mapped by page
-    const acroByPage = extractAcroFormMetadata(pdfLibDoc, acroFieldsRaw);
-    const hasAcroForms = acroFieldsRaw.length > 0 && Object.values(acroByPage).some(arr => arr.length > 0);
+    const acroMeta = extractAcroFormMetadata(pdfLibDoc, acroFieldsRaw);
+    const acroByPage = acroMeta.byPage;
+    const hasSignedSignature = acroMeta.hasSignedSignature;
+    const hasAcroForms = acroFieldsRaw.length > 0 && Object.values(acroByPage).some(arr => arr.some(f => !f.isReadOnly));
 
     const pages = [];
     const allItems = []; // ordered stream of { kind: 'page-start' | 'heading' | 'reading' | 'field', ... }
@@ -134,8 +136,9 @@ window.ClearFormAnalyzer = (function () {
         let rawTextItems = normalizeTextItems(textContent);
         const nativeCharCount = rawTextItems.map(t => t.str).join(' ').replace(/\s+/g, '').length;
         const pageAcroFields = acroByPage[pageIndex] || [];
+        const hasEditableAcroOnPage = pageAcroFields.some(f => !f.isReadOnly);
 
-        if (nativeCharCount < 15 && pageAcroFields.length === 0) {
+        if (nativeCharCount < 15 && !hasEditableAcroOnPage && pageAcroFields.length === 0) {
           if (ocrPages && Array.isArray(ocrPages[pageIndex]) && ocrPages[pageIndex].length > 0) {
             rawTextItems = ocrPages[pageIndex];
             usedOcr = true;
@@ -215,10 +218,10 @@ window.ClearFormAnalyzer = (function () {
       try { await pdfJsDoc.destroy(); } catch (_) {}
     }
 
-    // Determine PDF classification
+    // Determine PDF classification (consistent with per-page scannedPageIndices threshold)
     let pdfType = 'read-only';
     let pdfTypeLabel = 'Readable PDF (No Blank Fields Found)';
-    if (totalTextChars < 25 && !hasAcroForms) {
+    if (scannedPageIndices.length === numPages && totalTextChars < 15 && !hasAcroForms) {
       pdfType = 'scanned';
       pdfTypeLabel = 'Scanned / Image-Only PDF';
     } else if (usedOcr && totalFlatFields > 0) {
@@ -252,6 +255,7 @@ window.ClearFormAnalyzer = (function () {
       scannedPageIndices,
       isEncrypted,
       hasXfa,
+      hasSignedSignature,
       numPages,
       pages,
       items: allItems,
@@ -345,7 +349,8 @@ window.ClearFormAnalyzer = (function () {
      ------------------------------------------------------------------------ */
   function extractAcroFormMetadata(pdfDoc, fields) {
     const byPage = {};
-    if (!pdfDoc || !fields.length) return byPage;
+    let hasSignedSignature = false;
+    if (!pdfDoc || !fields.length) return { byPage, hasSignedSignature };
 
     const pdfPages = pdfDoc.getPages();
     const pageRefMap = new Map();
@@ -356,8 +361,9 @@ window.ClearFormAnalyzer = (function () {
     const { PDFName, PDFString, PDFHexString, PDFDict, PDFTextField, PDFCheckBox, PDFRadioGroup, PDFDropdown, PDFOptionList, PDFSignature } = window.PDFLib;
 
     fields.forEach(field => {
+      let isReadOnly = false;
       try {
-        if (typeof field.isReadOnly === 'function' && field.isReadOnly()) return;
+        if (typeof field.isReadOnly === 'function' && field.isReadOnly()) isReadOnly = true;
       } catch (_) {}
 
       const rawName = field.getName();
@@ -428,7 +434,11 @@ window.ClearFormAnalyzer = (function () {
         try {
           options = field.getOptions().map(opt => ({ label: opt, value: opt }));
           const sel = field.getSelected();
-          initialValue = Array.isArray(sel) ? (sel[0] || '') : (sel || '');
+          if (Array.isArray(sel)) {
+            initialValue = sel.length > 1 ? sel.join(', ') : (sel[0] || '');
+          } else {
+            initialValue = sel || '';
+          }
         } catch (_) {}
       } else if (field instanceof PDFTextField) {
         controlType = 'text';
@@ -441,6 +451,7 @@ window.ClearFormAnalyzer = (function () {
         try {
           const sigVal = field.acroField.dict.lookupMaybe(PDFName.of('V'), PDFDict);
           if (sigVal && (sigVal.has(PDFName.of('ByteRange')) || sigVal.has(PDFName.of('Contents')))) {
+            hasSignedSignature = true;
             return;
           }
         } catch (_) {}
@@ -451,9 +462,16 @@ window.ClearFormAnalyzer = (function () {
         return; // Skip pushbuttons/non-fillable annotations
       }
 
+      // Skip blank read-only fields, but preserve read-only fields that hold a completed value (e.g. "Total Score: 12") as readable text
+      if (isReadOnly) {
+        const hasVal = initialValue === true || (typeof initialValue === 'string' && initialValue.trim().length > 0);
+        if (!hasVal) return;
+      }
+
       if (!byPage[pageIndex]) byPage[pageIndex] = [];
       byPage[pageIndex].push({
         source: 'acroform',
+        isReadOnly,
         acroName: rawName,
         acroSubtype,
         maxLength,
@@ -474,7 +492,7 @@ window.ClearFormAnalyzer = (function () {
       });
     });
 
-    return byPage;
+    return { byPage, hasSignedSignature };
   }
 
   function isGenericFieldName(name) {
@@ -587,6 +605,22 @@ window.ClearFormAnalyzer = (function () {
         items.push(Object.assign({}, tb, { pageIndex, pageNum }));
       } else {
         const af = entry.payload;
+        if (af.isReadOnly) {
+          const roLabel = cleanFieldLabel(af.rawLabel);
+          const roVal = af.initialValue === true ? 'Checked (Yes)' : String(af.initialValue || '').trim();
+          items.push({
+            kind: 'reading',
+            isList: false,
+            isReadOnlyField: true,
+            readOnlyLabel: roLabel,
+            readOnlyValue: roVal,
+            section: currentSection,
+            paragraphs: [`${roLabel}: ${roVal} (locked / read-only)`],
+            pageIndex,
+            pageNum
+          });
+          return;
+        }
         const smart = inferSmartFieldProperties(af.rawLabel, currentSection, af.controlType, af.isMultiline);
         fieldCount += 1;
         items.push({

@@ -1,10 +1,10 @@
 /* ==========================================================================
-   Read & Fill — 100% Private On-Device OCR & Paper-Photo Engine
+   Read & Fill — 100% Private On-Device OCR & Paper-Photo Engine (v17)
    - Uses self-hosted Tesseract.js WebAssembly in /vendor/ocr/ (zero external CDNs).
    - Main page keeps Content-Security-Policy connect-src 'none' via workerBlobURL: false.
-   - Converts phone photos (.jpg/.png/.webp) into clean local PDFs via pdf-lib.
-   - Detects both OCR words (with PDF-point coordinates) AND drawn blank fill-in lines
-     so scanned forms plug directly into ClearFormAnalyzer & ClearFormWriter.
+   - cacheMethod: 'none' keeps IndexedDB empty; sw.js caches /vendor/ocr/* in readandfill-ocr-v1.
+   - Converts phone photos (.jpg/.png/.webp) into proportional local PDFs via pdf-lib.
+   - Uses PDF.js renderViewport.convertToPdfPoint() so rotated/cropped scans map cleanly.
    ========================================================================== */
 
 window.ReadAndFillOcr = (function () {
@@ -12,7 +12,11 @@ window.ReadAndFillOcr = (function () {
 
   let tesseractLoadPromise = null;
   let activeWorker = null;
+  let activeWorkerPromise = null;
+  let currentJobId = 0;
+  let activeProgressJobId = 0;
   let activeProgressCb = null;
+  const cancelWaiters = new Set();
 
   function loadTesseractScript() {
     if (window.Tesseract && typeof window.Tesseract.createWorker === 'function') {
@@ -40,15 +44,18 @@ window.ReadAndFillOcr = (function () {
     return tesseractLoadPromise;
   }
 
-  async function ensureWorker(onProgress) {
+  async function ensureWorker(jobId, onProgress) {
+    activeProgressJobId = jobId;
     activeProgressCb = typeof onProgress === 'function' ? onProgress : null;
     if (activeWorker) return activeWorker;
+    if (activeWorkerPromise) return activeWorkerPromise;
 
     if (activeProgressCb) activeProgressCb({ stage: 'loading', message: 'Loading private on-device OCR engine (first time only)...', percent: 5 });
     const Tesseract = await loadTesseractScript();
-    const base = new URL('vendor/ocr/', window.location.href).href.replace(/\/$/, '');
+    if (jobId !== currentJobId) return null;
 
-    activeWorker = await Tesseract.createWorker('eng', 1, {
+    const base = new URL('vendor/ocr/', window.location.href).href.replace(/\/$/, '');
+    const bootPromise = Tesseract.createWorker('eng', 1, {
       workerPath: base + '/worker.min.js',
       corePath: base,
       langPath: base,
@@ -56,7 +63,7 @@ window.ReadAndFillOcr = (function () {
       cacheMethod: 'none',
       gzip: true,
       logger: (m) => {
-        if (!activeProgressCb || !m) return;
+        if (!activeProgressCb || activeProgressJobId !== currentJobId || !m) return;
         if (m.status === 'recognizing text' && typeof m.progress === 'number') {
           activeProgressCb({ stage: 'recognizing', progress: m.progress });
         } else if (m.status === 'loading language traineddata' || m.status === 'initializing api') {
@@ -65,33 +72,92 @@ window.ReadAndFillOcr = (function () {
       }
     });
 
-    return activeWorker;
+    activeWorkerPromise = bootPromise;
+    try {
+      const worker = await bootPromise;
+      if (activeWorkerPromise === bootPromise) activeWorkerPromise = null;
+      if (jobId !== currentJobId) {
+        try { await worker.terminate(); } catch (_) {}
+        return null;
+      }
+      activeWorker = worker;
+      return worker;
+    } catch (err) {
+      if (activeWorkerPromise === bootPromise) activeWorkerPromise = null;
+      throw err;
+    }
   }
 
   async function terminateWorker() {
+    currentJobId += 1;
     activeProgressCb = null;
-    if (!activeWorker) return;
+    activeProgressJobId = 0;
+
+    // Immediately unblock any pending recognize() Promise.race callers
+    cancelWaiters.forEach(fn => { try { fn(); } catch (_) {} });
+    cancelWaiters.clear();
+
     const w = activeWorker;
     activeWorker = null;
-    try { await w.terminate(); } catch (_) {}
+    const pendingBoot = activeWorkerPromise;
+    activeWorkerPromise = null;
+
+    if (w) {
+      try { await w.terminate(); } catch (_) {}
+    }
+    if (pendingBoot) {
+      pendingBoot.then(booted => {
+        if (booted && booted !== activeWorker) {
+          try { booted.terminate(); } catch (_) {}
+        }
+      }).catch(() => {});
+    }
+  }
+
+  function raceWithCancel(promise, isCancelled) {
+    if (isCancelled()) return Promise.resolve({ __cancelled: true });
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      const onCancel = () => {
+        if (settled) return;
+        settled = true;
+        cancelWaiters.delete(onCancel);
+        resolve({ __cancelled: true });
+      };
+      cancelWaiters.add(onCancel);
+      promise.then(
+        val => {
+          if (settled) return;
+          settled = true;
+          cancelWaiters.delete(onCancel);
+          resolve(val);
+        },
+        err => {
+          if (settled) return;
+          settled = true;
+          cancelWaiters.delete(onCancel);
+          if (isCancelled()) resolve({ __cancelled: true });
+          else reject(err);
+        }
+      );
+    });
   }
 
   /**
    * Detects crisp horizontal dark fill-in lines on a scanned page canvas
-   * and converts them to PDF-point coordinates ({ x, y, width }).
+   * and converts them to PDF-point coordinates via renderViewport.convertToPdfPoint().
    */
-  function detectHorizontalLinesFromCanvas(canvas, pageWidth, pageHeight, scale) {
+  function detectHorizontalLinesFromCanvas(canvas, renderViewport, scale) {
     const w = canvas.width;
     const h = canvas.height;
     if (!w || !h) return [];
 
     const ctx = canvas.getContext('2d', { willReadFrequently: true });
     const imgData = ctx.getImageData(0, 0, w, h).data;
-    const minRunPx = Math.max(40, Math.round(42 * scale)); // ~42pt minimum blank line
-    const maxRunPx = Math.round(w * 0.92);                 // ignore full-page border/divider rules
+    const minRunPx = Math.max(40, Math.round(42 * scale));
+    const maxRunPx = Math.round(w * 0.92);
     const rawRuns = [];
 
-    // Sample every 2nd pixel vertically for fast scanning
     for (let y = 8; y < h - 8; y += 2) {
       let runStart = -1;
       let darkCount = 0;
@@ -127,7 +193,6 @@ window.ReadAndFillOcr = (function () {
       }
     }
 
-    // Group adjacent vertical rows into thin horizontal strokes (ignore thick dark boxes/bars!)
     const merged = [];
     for (const r of rawRuns) {
       const existing = merged.find(m =>
@@ -147,9 +212,7 @@ window.ReadAndFillOcr = (function () {
 
     const lines = [];
     for (const m of merged) {
-      // Real blank form rules are thin (1-10px at 2x render); skip thick shaded headers/images
       if (m.thickness > 10) continue;
-      // Ensure area directly above the line is mostly light (not inside a dark photograph!)
       const checkY = Math.max(2, m.firstY - 8);
       let lightAbove = 0;
       const samples = 10;
@@ -161,18 +224,22 @@ window.ReadAndFillOcr = (function () {
       }
       if (lightAbove < 6) continue;
 
-      const pdfX = m.x0 / scale;
-      const pdfW = (m.x1 - m.x0) / scale;
-      const pdfY = pageHeight - ((m.firstY + m.lastY) / 2) / scale;
-      lines.push({ x: pdfX, y: pdfY, width: pdfW, isOcrLine: true });
+      const midY = (m.firstY + m.lastY) / 2;
+      const [px0, py0] = renderViewport.convertToPdfPoint(m.x0, midY);
+      const [px1, py1] = renderViewport.convertToPdfPoint(m.x1, midY);
+      // Only treat as horizontal PDF-space rule when line stays horizontal after un-rotation
+      if (Math.abs(py1 - py0) <= 4) {
+        const pdfX = Math.min(px0, px1);
+        const pdfW = Math.abs(px1 - px0);
+        const pdfY = (py0 + py1) / 2;
+        if (pdfW >= 35) {
+          lines.push({ x: pdfX, y: pdfY, width: pdfW, isOcrLine: true });
+        }
+      }
     }
     return lines;
   }
 
-  /**
-   * Produces a high-contrast grayscale copy of a rendered canvas for cleaner OCR
-   * without touching the original PDF bytes.
-   */
   function createPreprocessedCanvas(srcCanvas) {
     const out = document.createElement('canvas');
     out.width = srcCanvas.width;
@@ -184,7 +251,6 @@ window.ReadAndFillOcr = (function () {
     const d = img.data;
     for (let i = 0; i < d.length; i += 4) {
       const gray = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
-      // Gentle contrast stretch around paper background
       let v = (gray - 128) * 1.35 + 128;
       if (v > 225) v = 255;
       else if (v < 0) v = 0;
@@ -196,33 +262,35 @@ window.ReadAndFillOcr = (function () {
   }
 
   /**
-   * Converts Tesseract word boxes into ClearFormAnalyzer rawTextItems (PDF-point coords).
+   * Converts Tesseract word boxes into ClearFormAnalyzer rawTextItems using
+   * renderViewport.convertToPdfPoint() so rotated/cropped scans map cleanly.
    */
-  function tesseractWordsToPdfItems(data, pageHeight, scale) {
+  function tesseractWordsToPdfItems(data, renderViewport) {
     const out = [];
     const words = (data && Array.isArray(data.words)) ? data.words : [];
     for (const word of words) {
       const raw = String(word.text || '').replace(/\s+/g, ' ').trim();
       if (!raw) continue;
       const conf = typeof word.confidence === 'number' ? word.confidence : 50;
-      // Drop low-confidence speckles (isolated punctuation/noise)
       if (conf < 22 && raw.length <= 2 && !/^[☐□○◯()\[\]_0-9$%]+$/.test(raw)) continue;
       if (!word.bbox) continue;
 
-      const x0 = word.bbox.x0 / scale;
-      const x1 = word.bbox.x1 / scale;
-      const y0 = word.bbox.y0 / scale;
-      const y1 = word.bbox.y1 / scale;
-      const width = Math.max(1, x1 - x0);
-      const height = Math.max(6, y1 - y0);
-      // Compensate for descender letters (g, j, p, q, y) so words like "Signature:" stay on the same baseline as "Date:"
+      const [p0x, p0y] = renderViewport.convertToPdfPoint(word.bbox.x0, word.bbox.y0);
+      const [p1x, p1y] = renderViewport.convertToPdfPoint(word.bbox.x1, word.bbox.y1);
+      const minX = Math.min(p0x, p1x);
+      const maxX = Math.max(p0x, p1x);
+      const minY = Math.min(p0y, p1y);
+      const maxY = Math.max(p0y, p1y);
+
+      const width = Math.max(1, maxX - minX);
+      const height = Math.max(6, maxY - minY);
       const hasDescender = /[gjpqy]/.test(raw);
-      const y = (pageHeight - y1) + (hasDescender ? height * 0.16 : 0);
+      const y = minY + (hasDescender ? height * 0.16 : 0);
       const fontSize = Math.max(8, Math.min(34, height * (hasDescender ? 0.78 : 0.9)));
 
       out.push({
         str: raw,
-        x: x0,
+        x: minX,
         y,
         width,
         height,
@@ -236,12 +304,13 @@ window.ReadAndFillOcr = (function () {
 
   /**
    * Runs private on-device OCR across the requested pageIndices of a PDF ArrayBuffer.
-   * Returns { ocrPages: { [pageIndex]: rawTextItems[] }, ocrLines: { [pageIndex]: vectorLines[] }, cancelled: boolean }.
    */
   async function recognizePdfPages(arrayBuffer, pageIndices, onProgress, isCancelledFn) {
+    currentJobId += 1;
+    const myJobId = currentJobId;
     const ocrPages = {};
     const ocrLines = {};
-    const isCancelled = typeof isCancelledFn === 'function' ? isCancelledFn : () => false;
+    const isCancelled = () => (myJobId !== currentJobId) || (typeof isCancelledFn === 'function' && isCancelledFn());
 
     const bytes = new Uint8Array(arrayBuffer.slice(0));
     const loadingTask = window.pdfjsLib.getDocument({
@@ -257,8 +326,8 @@ window.ReadAndFillOcr = (function () {
 
     try {
       let currentIdxPos = 0;
-      const worker = await ensureWorker((info) => {
-        if (typeof onProgress !== 'function') return;
+      const worker = await ensureWorker(myJobId, (info) => {
+        if (isCancelled() || typeof onProgress !== 'function') return;
         if (info.stage === 'loading') {
           onProgress({ message: info.message, percent: info.percent || 10 });
         } else if (info.stage === 'recognizing') {
@@ -273,6 +342,8 @@ window.ReadAndFillOcr = (function () {
         }
       });
 
+      if (!worker || isCancelled()) return { ocrPages, ocrLines, cancelled: true };
+
       for (let i = 0; i < targetIndices.length; i++) {
         if (isCancelled()) return { ocrPages, ocrLines, cancelled: true };
         currentIdxPos = i;
@@ -283,41 +354,51 @@ window.ReadAndFillOcr = (function () {
         if (typeof onProgress === 'function') {
           const pct = Math.min(95, Math.round(15 + (i / Math.max(1, targetIndices.length)) * 80));
           onProgress({
-            message: `Preparing page ${i + 1} of ${targetIndices.length} (Page ${pageNum}) for private on-device OCR...`,
+            stage: 'page-start',
+            pageIndex: i + 1,
+            totalPages: targetIndices.length,
+            pageNum,
+            message: `Reading scanned page ${i + 1} of ${targetIndices.length} (Page ${pageNum}) privately on your device...`,
             percent: pct
           });
         }
 
         const pdfPage = await pdfDoc.getPage(pageNum);
         const baseViewport = pdfPage.getViewport({ scale: 1.0 });
-        // Render at ~2.0x (approx 144-160 DPI), capped at 2400px max side for fast, sharp local OCR
+        // Strictly cap maximum canvas dimension to <= 2200px to protect mobile RAM even on giant pages
         const maxSide = Math.max(baseViewport.width, baseViewport.height);
-        const scale = Math.min(2.1, Math.max(1.2, 2200 / Math.max(1, maxSide)));
+        const scale = Math.min(2.1, 2200 / Math.max(1, maxSide));
         const renderViewport = pdfPage.getViewport({ scale });
 
         const canvas = document.createElement('canvas');
-        canvas.width = Math.round(renderViewport.width);
-        canvas.height = Math.round(renderViewport.height);
-        const ctx = canvas.getContext('2d', { willReadFrequently: true });
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        let preCanvas = null;
+        try {
+          canvas.width = Math.round(renderViewport.width);
+          canvas.height = Math.round(renderViewport.height);
+          const ctx = canvas.getContext('2d', { willReadFrequently: true });
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-        await pdfPage.render({ canvasContext: ctx, viewport: renderViewport }).promise;
-        if (isCancelled()) return { ocrPages, ocrLines, cancelled: true };
+          await pdfPage.render({ canvasContext: ctx, viewport: renderViewport }).promise;
+          if (isCancelled()) return { ocrPages, ocrLines, cancelled: true };
 
-        const preCanvas = createPreprocessedCanvas(canvas);
-        const detectedLines = detectHorizontalLinesFromCanvas(preCanvas, baseViewport.width, baseViewport.height, scale);
-        const result = await worker.recognize(preCanvas);
-        if (isCancelled()) return { ocrPages, ocrLines, cancelled: true };
+          preCanvas = createPreprocessedCanvas(canvas);
+          const detectedLines = detectHorizontalLinesFromCanvas(preCanvas, renderViewport, scale);
+          const result = await raceWithCancel(worker.recognize(preCanvas), isCancelled);
+          if (!result || result.__cancelled || isCancelled()) {
+            return { ocrPages, ocrLines, cancelled: true };
+          }
 
-        ocrPages[pageIndex] = tesseractWordsToPdfItems(result && result.data, baseViewport.height, scale);
-        ocrLines[pageIndex] = detectedLines;
-
-        // Release canvas memory promptly on mobile devices
-        canvas.width = 1;
-        canvas.height = 1;
-        preCanvas.width = 1;
-        preCanvas.height = 1;
+          ocrPages[pageIndex] = tesseractWordsToPdfItems(result.data, renderViewport);
+          ocrLines[pageIndex] = detectedLines;
+        } finally {
+          canvas.width = 0;
+          canvas.height = 0;
+          if (preCanvas) {
+            preCanvas.width = 0;
+            preCanvas.height = 0;
+          }
+        }
       }
 
       if (typeof onProgress === 'function') {
@@ -325,14 +406,17 @@ window.ReadAndFillOcr = (function () {
       }
       return { ocrPages, ocrLines, cancelled: false };
     } finally {
-      activeProgressCb = null;
+      if (activeProgressJobId === myJobId) {
+        activeProgressCb = null;
+        activeProgressJobId = 0;
+      }
       try { await pdfDoc.destroy(); } catch (_) {}
       try { bytes.fill(0); } catch (_) {}
     }
   }
 
   /**
-   * Converts 1 or more local image files (.jpg, .png, .webp) into a clean PDF ArrayBuffer
+   * Converts 1 or more local image files (.jpg, .png, .webp) into a proportional PDF ArrayBuffer
    * entirely inside the browser via pdf-lib (zero uploads).
    */
   async function imagesToPdfBuffer(imageFiles) {
@@ -343,20 +427,22 @@ window.ReadAndFillOcr = (function () {
     const pdfDoc = await window.PDFLib.PDFDocument.create();
 
     for (const file of files) {
+      if (file.size > 25 * 1024 * 1024) {
+        throw new Error('"' + file.name + '" is larger than 25 MB. Please choose a smaller photo.');
+      }
       const bitmapOrImg = await loadImageForCanvas(file);
+      const canvas = document.createElement('canvas');
       try {
         const natW = bitmapOrImg.width || bitmapOrImg.naturalWidth;
         const natH = bitmapOrImg.height || bitmapOrImg.naturalHeight;
         if (!natW || !natH) throw new Error('Could not read image dimensions for "' + file.name + '".');
         if (natW * natH > 64000000) throw new Error('"' + file.name + '" exceeds the 64-megapixel safety limit. Please use a standard photo.');
 
-        // Cap extreme camera resolutions to ~2200px max edge for crisp PDF & fast OCR
         const maxDim = Math.max(natW, natH);
         const resizeScale = maxDim > 2200 ? 2200 / maxDim : 1;
         const outW = Math.round(natW * resizeScale);
         const outH = Math.round(natH * resizeScale);
 
-        const canvas = document.createElement('canvas');
         canvas.width = outW;
         canvas.height = outH;
         const ctx = canvas.getContext('2d');
@@ -370,15 +456,18 @@ window.ReadAndFillOcr = (function () {
         const jpegBytes = new Uint8Array(await jpegBlob.arrayBuffer());
         const embedded = await pdfDoc.embedJpg(jpegBytes);
 
-        // Fit onto standard Letter width (612pt) while preserving exact aspect ratio
-        const pageW = 612;
-        const pageH = Math.max(200, Math.min(1100, Math.round((outH / outW) * pageW)));
+        // Preserve exact aspect ratio (including tall receipts!) within max 1100pt height
+        let pageW = 612;
+        let pageH = Math.max(200, Math.round((outH / outW) * pageW));
+        if (pageH > 1100) {
+          pageW = Math.max(200, Math.round(pageW * (1100 / pageH)));
+          pageH = 1100;
+        }
         const page = pdfDoc.addPage([pageW, pageH]);
         page.drawImage(embedded, { x: 0, y: 0, width: pageW, height: pageH });
-
-        canvas.width = 1;
-        canvas.height = 1;
       } finally {
+        canvas.width = 0;
+        canvas.height = 0;
         if (typeof bitmapOrImg.close === 'function') {
           try { bitmapOrImg.close(); } catch (_) {}
         }
@@ -399,7 +488,9 @@ window.ReadAndFillOcr = (function () {
 
   function loadImageForCanvas(file) {
     if (typeof window.createImageBitmap === 'function') {
-      return window.createImageBitmap(file, { imageOrientation: 'from-image' }).catch(() => loadHtmlImage(file));
+      return window.createImageBitmap(file, { imageOrientation: 'from-image', resizeWidth: 2200 })
+        .catch(() => window.createImageBitmap(file, { imageOrientation: 'from-image' }))
+        .catch(() => loadHtmlImage(file));
     }
     return loadHtmlImage(file);
   }
@@ -420,9 +511,23 @@ window.ReadAndFillOcr = (function () {
     });
   }
 
+  async function isOcrCachedOffline() {
+    if (!('caches' in window)) return false;
+    try {
+      const cache = await caches.open('readandfill-ocr-v1');
+      const keys = await cache.keys();
+      const hasModel = keys.some(r => r.url.includes('/vendor/ocr/eng.traineddata.gz'));
+      const hasCore = keys.some(r => r.url.includes('/vendor/ocr/tesseract-core-'));
+      return hasModel && hasCore;
+    } catch (_) {
+      return false;
+    }
+  }
+
   return {
     recognizePdfPages,
     imagesToPdfBuffer,
-    terminateWorker
+    terminateWorker,
+    isOcrCachedOffline
   };
 })();

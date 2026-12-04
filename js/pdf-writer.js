@@ -8,26 +8,48 @@
 window.ClearFormWriter = (function () {
   'use strict';
 
-  function sanitizeWinAnsi(text, preserveNewlines) {
+  function sanitizeWinAnsiWithFlag(text, preserveNewlines) {
     let s = String(text || '')
       .replace(/[\u2018\u2019]/g, "'")
       .replace(/[\u201C\u201D]/g, '"')
       .replace(/[\u2013\u2014]/g, '-')
       .replace(/\u2026/g, '...')
       .replace(/\u00A0/g, ' ');
+    let lostChars = false;
+    const replacer = () => { lostChars = true; return ' '; };
     if (preserveNewlines) {
-      s = s.replace(/\r\n/g, '\n').replace(/[^\x0A\x20-\x7E\xA0-\xFF\u20AC]/g, ' ');
+      s = s.replace(/\r\n/g, '\n').replace(/[^\x0A\x20-\x7E\xA0-\xFF\u20AC]/g, replacer);
     } else {
-      s = s.replace(/[^\x20-\x7E\xA0-\xFF\u20AC]/g, ' ');
+      s = s.replace(/[^\x20-\x7E\xA0-\xFF\u20AC]/g, replacer);
     }
-    return s;
+    return { text: s, lostChars };
+  }
+
+  function sanitizeWinAnsi(text, preserveNewlines) {
+    return sanitizeWinAnsiWithFlag(text, preserveNewlines).text;
+  }
+
+  function stripDangerousActionDict(dict, PDFName, PDFDict) {
+    if (!dict || typeof dict.delete !== 'function') return;
+    try { dict.delete(PDFName.of('AA')); } catch (_) {}
+    try {
+      const action = dict.lookupMaybe ? dict.lookupMaybe(PDFName.of('A'), PDFDict) : null;
+      if (action) {
+        const sType = action.get ? action.get(PDFName.of('S')) : null;
+        const sStr = sType ? String(sType.toString()) : '';
+        if (sStr === '/JavaScript' || sStr === '/Launch' || sStr === '/SubmitForm' || sStr === '/ImportData') {
+          dict.delete(PDFName.of('A'));
+        }
+      }
+    } catch (_) {}
   }
 
   /**
    * Generates a filled PDF Uint8Array from the original ArrayBuffer and analyzed model.
+   * Attaches `bytes.writeWarnings` (string[]) for any character simplifications or write issues.
    */
   async function writeFilledPdf(originalArrayBuffer, docModel) {
-    const { PDFDocument, StandardFonts, rgb } = window.PDFLib;
+    const { PDFDocument, StandardFonts, rgb, PDFName, PDFDict, PDFArray } = window.PDFLib;
     const pdfDoc = await PDFDocument.load(new Uint8Array(originalArrayBuffer.slice(0)), {
       ignoreEncryption: true
     });
@@ -46,9 +68,8 @@ window.ClearFormWriter = (function () {
 
     const inkColor = rgb(0.05, 0.12, 0.32);
 
-    // Strip active PDF actions/scripts (/OpenAction, /AA, /Names->/JavaScript) for safety on Save & Print
+    // Strip active PDF actions/scripts across catalog, pages, annotations, and form fields
     try {
-      const { PDFName, PDFDict } = window.PDFLib;
       if (pdfDoc.catalog) {
         pdfDoc.catalog.delete(PDFName.of('OpenAction'));
         pdfDoc.catalog.delete(PDFName.of('AA'));
@@ -57,10 +78,34 @@ window.ClearFormWriter = (function () {
       }
       pages.forEach(p => {
         try { p.node.delete(PDFName.of('AA')); } catch (_) {}
+        try {
+          const annots = p.node.Annots ? p.node.Annots() : p.node.lookupMaybe(PDFName.of('Annots'), PDFArray);
+          if (annots && typeof annots.asArray === 'function') {
+            annots.asArray().forEach(ref => {
+              try {
+                const annotDict = pdfDoc.context.lookup(ref);
+                if (annotDict instanceof PDFDict) {
+                  stripDangerousActionDict(annotDict, PDFName, PDFDict);
+                }
+              } catch (_) {}
+            });
+          }
+        } catch (_) {}
       });
+      if (form) {
+        form.getFields().forEach(f => {
+          try {
+            if (f.acroField && f.acroField.dict) {
+              stripDangerousActionDict(f.acroField.dict, PDFName, PDFDict);
+            }
+          } catch (_) {}
+        });
+      }
     } catch (_) {}
 
     const dirtyAcroNames = new Set();
+    const warnings = [];
+    const charLossLabels = [];
 
     for (const field of docModel.fields) {
       const isDrawSigMode = field.fieldType === 'signature' && field.signatureMode === 'draw';
@@ -70,12 +115,18 @@ window.ClearFormWriter = (function () {
       const isEmpty = (val === '' || val === null || val === undefined || val === false);
 
       if (field.source === 'acroform' && form) {
-        const changed = val !== field.initialValue || hasDrawnSig;
-        if (isEmpty && !changed) continue;
-        await fillAcroField(pdfDoc, form, pages, field, val, hasDrawnSig, regularFont, sigFont, inkColor);
+        // NEVER overwrite untouched pre-filled AcroForm fields (preserves multi-selects & non-Latin original text!)
+        const changed = Boolean(field.userEdited) || val !== field.initialValue || hasDrawnSig;
+        if (!changed) continue;
+        const res = await fillAcroField(pdfDoc, form, pages, field, val, hasDrawnSig, regularFont, sigFont, inkColor);
+        if (res && res.lostChars) charLossLabels.push(field.label || field.acroName);
+        if (res && res.warning) warnings.push(res.warning);
         if (!hasDrawnSig && field.acroSubtype !== 'signature') dirtyAcroNames.add(field.acroName);
       } else {
         if (isEmpty && !hasDrawnSig) continue;
+        if (typeof val === 'string' && sanitizeWinAnsiWithFlag(val, field.fieldType === 'textarea').lostChars) {
+          charLossLabels.push(field.label || 'Field');
+        }
         await fillFlatField(pdfDoc, pages, field, val, hasDrawnSig, regularFont, boldFont, sigFont, inkColor);
       }
     }
@@ -91,7 +142,14 @@ window.ClearFormWriter = (function () {
       }
     }
 
-    return await pdfDoc.save({ updateFieldAppearances: false });
+    if (charLossLabels.length > 0) {
+      const sample = charLossLabels.slice(0, 3).join(', ') + (charLossLabels.length > 3 ? ` (+${charLossLabels.length - 3} more)` : '');
+      warnings.push(`Some non-Latin or special characters in (${sample}) are not supported by standard PDF fonts and were simplified—please check the Visual Preview before sending.`);
+    }
+
+    const outBytes = await pdfDoc.save({ updateFieldAppearances: false });
+    outBytes.writeWarnings = warnings;
+    return outBytes;
   }
 
   async function fillAcroField(pdfDoc, form, pages, field, val, hasDrawnSig, regularFont, sigFont, inkColor) {
@@ -106,10 +164,12 @@ window.ClearFormWriter = (function () {
         if (hasDrawnSig) {
           await drawSignatureImage(pdfDoc, page, field.signatureDataUrl, field.rect.x, field.rect.y, field.rect.width, Math.max(field.rect.height, 26));
         } else if (typeof val === 'string' && val.trim()) {
-          drawFittedText(page, val.trim(), field.rect.x + 3, field.rect.y + 4, Math.max(20, field.rect.width - 6), 13, sigFont, inkColor, false);
+          const check = sanitizeWinAnsiWithFlag(val.trim(), false);
+          drawFittedText(page, check.text, field.rect.x + 3, field.rect.y + 4, Math.max(20, field.rect.width - 6), 13, sigFont, inkColor, false);
+          return { lostChars: check.lostChars };
         }
       }
-      return;
+      return { lostChars: false };
     }
 
     try {
@@ -129,7 +189,8 @@ window.ClearFormWriter = (function () {
         else ctrl.clear();
       } else {
         const tf = form.getTextField(field.acroName);
-        let safe = sanitizeWinAnsi(val, field.fieldType === 'textarea');
+        const sanitized = sanitizeWinAnsiWithFlag(val, field.fieldType === 'textarea');
+        let safe = sanitized.text;
         const maxLen = field.maxLength || (typeof tf.getMaxLength === 'function' ? tf.getMaxLength() : null);
         if (maxLen && safe.length > maxLen) {
           // Try stripping formatting punctuation (e.g. phone/date/zip) first before truncating
@@ -137,14 +198,19 @@ window.ClearFormWriter = (function () {
           safe = compact.length <= maxLen ? compact : safe.slice(0, maxLen);
         }
         tf.setText(safe);
+        return { lostChars: sanitized.lostChars };
       }
+      return { lostChars: false };
     } catch (err) {
       // Fallback: draw text directly inside the field rectangle using regular font (or sigFont for signatures)
       const page = pages[field.pageIndex];
       if (page && field.rect && typeof val === 'string' && val.trim()) {
         const fallbackFont = field.fieldType === 'signature' ? sigFont : regularFont;
-        drawFittedText(page, val, field.rect.x + 2, field.rect.y + 3, Math.max(20, field.rect.width - 4), 11, fallbackFont, inkColor, false);
+        const check = sanitizeWinAnsiWithFlag(val, false);
+        drawFittedText(page, check.text, field.rect.x + 2, field.rect.y + 3, Math.max(20, field.rect.width - 4), 11, fallbackFont, inkColor, false);
+        return { lostChars: check.lostChars };
       }
+      return { lostChars: false, warning: `Could not update "${field.label || field.acroName}" inside this PDF—please verify it in the Visual Preview.` };
     }
   }
 
