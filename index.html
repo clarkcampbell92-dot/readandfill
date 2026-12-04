@@ -21,8 +21,8 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/png" sizes="192x192" href="icons/logo-rf-192.png">
   <link rel="apple-touch-icon" href="icons/logo-rf-192.png">
-  <script src="js/theme-init.js?v=15"></script>
-  <link rel="stylesheet" href="styles.css?v=15">
+  <script src="js/theme-init.js?v=16"></script>
+  <link rel="stylesheet" href="styles.css?v=16">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -44,7 +44,8 @@
       "WCAG AAA high-contrast themes and scalable text sizes",
       "Screen reader friendly (NVDA, JAWS, VoiceOver)",
       "Dyslexia-friendly reading spacing mode",
-      "Export accessible HTML and plain text copies"
+      "Private on-device OCR for scanned PDFs and paper-mail photos",
+      "Export accessible HTML, plain text, and Excel CSV copies"
     ]
   }
   </script>
@@ -660,7 +661,8 @@
 
       <h3>Your Privacy Questions, Answered Simply</h3>
       <ul class="clean-list">
-        <li><strong>"When I click Choose PDF File, isn't that sending my file online?"</strong><br>No. Your browser opens the file directly from your own device—nothing is uploaded over the internet.</li>
+        <li><strong>"When I click Choose PDF or Photo, isn't that sending my file online?"</strong><br>No. Your browser opens the PDF or photo directly from your own device—nothing is uploaded over the internet.</li>
+        <li><strong>"Does On-Device OCR for scanned PDFs send my pages to a cloud server?"</strong><br>No. The first time you run OCR, your browser loads a small ~6 MB English reading engine directly from this site and caches it offline. Your scanned pages and photos never leave your device.</li>
         <li><strong>"Could anyone else see my medical, SSN, or credit card details?"</strong><br>No. Read &amp; Fill has no account system, no storage server, no tracking, and uses only on-device speech voices.</li>
         <li><strong>"Will this change or ruin my original blank PDF?"</strong><br>No. Downloading creates a brand-new filled copy in your Downloads folder and leaves your original file untouched.</li>
         <li><strong>"What happens to my info when I'm done?"</strong><br>Clicking <em>Clear &amp; Start Over</em> or closing this tab clears your document and answers from this page. Only your display settings (text size, colors, voice speed) are remembered locally.</li>
@@ -670,7 +672,7 @@
         <summary class="key-info-summary">For Tech Experts &amp; Auditors (Open-Source Code &amp; F12 Proof)</summary>
         <div class="key-info-body">
           <p class="zero-margin">
-            Press <strong>F12 &rarr; Network tab</strong> while opening and filling a PDF—you will see zero outgoing requests. The page enforces <code>Content-Security-Policy: connect-src 'none'; form-action 'none'</code>, disables cloud TTS voices, sets <code>autocomplete="off"</code>, strips embedded PDF scripts on save, and clears buffers on reset or page navigation.
+            Press <strong>F12 &rarr; Network tab</strong> while opening and filling a PDF—you will see zero outgoing requests. The main page enforces <code>Content-Security-Policy: connect-src 'none'; form-action 'none'</code>, disables cloud TTS voices, sets <code>autocomplete="off"</code>, strips embedded PDF scripts on save, and clears buffers on reset or page navigation. When you opt into On-Device OCR, an isolated self-hosted Web Worker (<code>/vendor/ocr/worker.min.js</code>, <code>workerBlobURL: false</code>, <code>cacheMethod: 'none'</code>) loads only local <code>'self'</code> WASM/model files (0 external domains, 0 IndexedDB writes) and caches them via Service Worker for Airplane Mode.
           </p>
           <div id="privacy-github-wrap" class="dialog-link-box">
             <a id="privacy-github-link" class="action-btn secondary small-btn" href="https://github.com/clarkcampbell92-dot/readandfill" target="_blank" rel="noopener noreferrer">
@@ -739,6 +741,15 @@
         <li><strong>Voice Dictation:</strong> Built-in OS dictation (<code>Win + H</code> on Windows, Mac Dictation, or phone mic key) works in every text box. <em>Note: OS dictation is handled by your operating system and may use cloud speech unless offline dictation is enabled in your OS settings.</em></li>
       </ul>
 
+      <h3>Scanned PDFs &amp; Paper-Mail Photo Tips (On-Device OCR)</h3>
+      <ul class="clean-list">
+        <li><strong>Scanned PDFs &amp; Faxes:</strong> If a PDF has no readable digital text, click <em>Read Scanned PDF Privately (On-Device OCR)</em>. For long packets (6+ pages), you can choose <em>Read First 5 Pages Fast</em> first.</li>
+        <li><strong>Physical Paper Mail (JPG / PNG / WebP):</strong> Snap a clear photo on your phone and choose it with <em>Choose PDF or Photo</em> (you can select up to 20 photos at once for a multi-page packet). Read &amp; Fill converts it to a local PDF and runs private OCR automatically.</li>
+        <li><strong>Tips for Best Photo Accuracy:</strong> Place the paper flat in bright, even light, keep the camera straight above the page (upright), and avoid heavy shadows across the text.</li>
+        <li><strong>Hybrid PDFs:</strong> If a PDF has both digital pages and scanned pages, a banner will offer to read just the scanned pages privately.</li>
+        <li><strong>Always Double-Check Key Details:</strong> On-device OCR works best on printed text; double-check names, phone numbers, dates, and handwriting before saving or emailing.</li>
+      </ul>
+
       <p id="a11y-contact-line" class="muted-note hidden"></p>
 
       <div class="dialog-footer-actions">
@@ -766,7 +777,7 @@
         Read &amp; Fill is <strong>100% free and private for everyone</strong>—no accounts, no paywalls, and no ads.
       </p>
       <p>
-        If this tool saved you time or frustration with an inaccessible PDF, a voluntary tip helps cover domain costs and ongoing accessibility improvements (like offline scanned-PDF recognition).
+        If this tool saved you time or frustration with an inaccessible PDF, a voluntary tip helps cover domain costs and ongoing accessibility improvements (like smarter multi-column layouts and offline tools).
       </p>
 
       <div id="donate-live-wrap" class="dialog-link-box hidden">
@@ -792,11 +803,11 @@
   <script src="vendor/pdf-lib.min.js"></script>
 
   <!-- Read & Fill Config & Modules -->
-  <script src="js/config.js?v=15"></script>
-  <script src="js/ocr-engine.js?v=15"></script>
-  <script src="js/pdf-analyzer.js?v=15"></script>
-  <script src="js/pdf-writer.js?v=15"></script>
-  <script src="js/demo-pdfs.js?v=15"></script>
-  <script src="js/app.js?v=15"></script>
+  <script src="js/config.js?v=16"></script>
+  <script src="js/ocr-engine.js?v=16"></script>
+  <script src="js/pdf-analyzer.js?v=16"></script>
+  <script src="js/pdf-writer.js?v=16"></script>
+  <script src="js/demo-pdfs.js?v=16"></script>
+  <script src="js/app.js?v=16"></script>
 </body>
 </html>
