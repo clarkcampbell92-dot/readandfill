@@ -1032,7 +1032,7 @@ window.ClearFormAnalyzer = (function () {
     }
 
     // Also merge any standalone vector lines or drawn input boxes on this row's baseline
-    const matchingVec = pageVectorLines.filter(vl => Math.abs(vl.y - row.y) <= (vl.isBox ? 10 : 5.5) && !vl._used);
+    const matchingVec = pageVectorLines.filter(vl => Math.abs(vl.y - row.y) <= (vl.isBox ? 10 : vl.isOcrLine ? 8 : 5.5) && !vl._used);
     for (const vl of matchingVec) {
       // Avoid duplicating an existing underscore blank
       const alreadyCovered = tokens.some(t => t.type === 'blank' &&

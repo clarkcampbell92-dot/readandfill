@@ -53,6 +53,7 @@ window.ReadAndFillOcr = (function () {
       corePath: base,
       langPath: base,
       workerBlobURL: false,
+      cacheMethod: 'none',
       gzip: true,
       logger: (m) => {
         if (!activeProgressCb || !m) return;
@@ -163,7 +164,7 @@ window.ReadAndFillOcr = (function () {
       const pdfX = m.x0 / scale;
       const pdfW = (m.x1 - m.x0) / scale;
       const pdfY = pageHeight - ((m.firstY + m.lastY) / 2) / scale;
-      lines.push({ x: pdfX, y: pdfY, width: pdfW });
+      lines.push({ x: pdfX, y: pdfY, width: pdfW, isOcrLine: true });
     }
     return lines;
   }
@@ -214,8 +215,10 @@ window.ReadAndFillOcr = (function () {
       const y1 = word.bbox.y1 / scale;
       const width = Math.max(1, x1 - x0);
       const height = Math.max(6, y1 - y0);
-      const y = pageHeight - y1;
-      const fontSize = Math.max(8, Math.min(34, height * 0.9));
+      // Compensate for descender letters (g, j, p, q, y) so words like "Signature:" stay on the same baseline as "Date:"
+      const hasDescender = /[gjpqy]/.test(raw);
+      const y = (pageHeight - y1) + (hasDescender ? height * 0.16 : 0);
+      const fontSize = Math.max(8, Math.min(34, height * (hasDescender ? 0.78 : 0.9)));
 
       out.push({
         str: raw,
@@ -335,6 +338,7 @@ window.ReadAndFillOcr = (function () {
   async function imagesToPdfBuffer(imageFiles) {
     const files = Array.from(imageFiles || []);
     if (!files.length) throw new Error('No image files selected.');
+    if (files.length > 20) throw new Error('Please open up to 20 photos at a time so your browser stays fast.');
 
     const pdfDoc = await window.PDFLib.PDFDocument.create();
 
@@ -344,6 +348,7 @@ window.ReadAndFillOcr = (function () {
         const natW = bitmapOrImg.width || bitmapOrImg.naturalWidth;
         const natH = bitmapOrImg.height || bitmapOrImg.naturalHeight;
         if (!natW || !natH) throw new Error('Could not read image dimensions for "' + file.name + '".');
+        if (natW * natH > 64000000) throw new Error('"' + file.name + '" exceeds the 64-megapixel safety limit. Please use a standard photo.');
 
         // Cap extreme camera resolutions to ~2200px max edge for crisp PDF & fast OCR
         const maxDim = Math.max(natW, natH);
