@@ -53,6 +53,10 @@
     speechSessionId: 0,
     loadToken: 0,
     isPreparingPreview: false,
+    isRunningOcr: false,
+    ocrToken: 0,
+    ocrCachePages: {},
+    ocrCacheLines: {},
     announceTimer: null,
     recentTouchTime: 0,
     activeBlobUrls: new Set(),
@@ -139,6 +143,18 @@
     keyInfoBody: $('key-info-body'),
     scannedNotice: $('scanned-notice'),
     scannedChooseOtherBtn: $('scanned-choose-other-btn'),
+    runOcrBtn: $('run-ocr-btn'),
+    runOcrFirst5Btn: $('run-ocr-first5-btn'),
+    cancelOcrBtn: $('cancel-ocr-btn'),
+    ocrProgressWrap: $('ocr-progress-wrap'),
+    ocrProgressText: $('ocr-progress-text'),
+    ocrProgressPercent: $('ocr-progress-percent'),
+    ocrProgressBar: $('ocr-progress-bar'),
+    ocrProgressFill: $('ocr-progress-fill'),
+    hybridScannedNotice: $('hybrid-scanned-notice'),
+    hybridScannedText: $('hybrid-scanned-text'),
+    runHybridOcrBtn: $('run-hybrid-ocr-btn'),
+    ocrCompleteNotice: $('ocr-complete-notice'),
 
     wholeFormContainer: $('whole-form-container'),
     focusViewContainer: $('focus-view-container'),
@@ -837,8 +853,8 @@
   function bindUploadHandlers() {
     els.fileInput.addEventListener('change', (e) => {
       if (state.isLoadingPdf) return;
-      const file = e.target.files && e.target.files[0];
-      if (file) loadUploadedFile(file);
+      const files = e.target.files;
+      if (files && files.length) loadUploadedFiles(files);
     });
 
     els.chooseFileBtn.addEventListener('click', () => {
@@ -862,8 +878,8 @@
 
     els.dropZone.addEventListener('drop', (e) => {
       if (state.isLoadingPdf) return;
-      const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
-      if (file) loadUploadedFile(file);
+      const files = e.dataTransfer && e.dataTransfer.files;
+      if (files && files.length) loadUploadedFiles(files);
     });
 
     if (els.wholeFormContainer) {
@@ -929,9 +945,53 @@
     els.formErrorBanner.classList.add('hidden');
   }
 
+  function isSupportedImageFile(file) {
+    if (!file) return false;
+    const name = (file.name || '').toLowerCase();
+    const type = (file.type || '').toLowerCase();
+    return /\.(jpe?g|png|webp)$/.test(name) || type === 'image/jpeg' || type === 'image/png' || type === 'image/webp';
+  }
+
+  async function loadUploadedFiles(fileList) {
+    const files = Array.from(fileList || []);
+    if (!files.length) return;
+    if (files.length === 1 && !isSupportedImageFile(files[0])) {
+      return loadUploadedFile(files[0]);
+    }
+    const imageFiles = files.filter(isSupportedImageFile);
+    if (!imageFiles.length) {
+      return loadUploadedFile(files[0]);
+    }
+    const totalSize = imageFiles.reduce((sum, f) => sum + (f.size || 0), 0);
+    if (totalSize > 50 * 1024 * 1024) {
+      showUploadError('Selected photos are larger than 50 MB total. Please open fewer photos at once.');
+      els.fileInput.value = '';
+      return;
+    }
+    if (!window.ReadAndFillOcr || typeof window.ReadAndFillOcr.imagesToPdfBuffer !== 'function') {
+      showUploadError('Local photo reader is not available.');
+      els.fileInput.value = '';
+      return;
+    }
+    showUploadStatus(`Preparing ${imageFiles.length === 1 ? '"' + imageFiles[0].name + '"' : imageFiles.length + ' photos'} privately on your device...`);
+    setUploadBusy(true);
+    try {
+      const converted = await window.ReadAndFillOcr.imagesToPdfBuffer(imageFiles);
+      await processPdfBuffer(converted.buffer, converted.fileName, { autoOcr: true });
+    } catch (err) {
+      showUploadError(err.message || 'Unable to read those photo files. Please use JPG, PNG, or WebP.');
+    } finally {
+      setUploadBusy(false);
+      els.fileInput.value = '';
+    }
+  }
+
   async function loadUploadedFile(file) {
+    if (isSupportedImageFile(file)) {
+      return loadUploadedFiles([file]);
+    }
     if (!file.name.toLowerCase().endsWith('.pdf') && file.type !== 'application/pdf') {
-      showUploadError('Please choose a PDF file (.pdf).');
+      showUploadError('Please choose a PDF file (.pdf) or a photo (.jpg, .png, .webp).');
       els.fileInput.value = '';
       return;
     }
@@ -953,8 +1013,12 @@
     }
   }
 
-  async function processPdfBuffer(arrayBuffer, fileName) {
+  async function processPdfBuffer(arrayBuffer, fileName, opts) {
     state.loadToken += 1;
+    state.ocrToken += 1;
+    state.isRunningOcr = false;
+    state.ocrCachePages = {};
+    state.ocrCacheLines = {};
     const myToken = state.loadToken;
 
     try {
@@ -987,6 +1051,12 @@
 
       renderDocumentScreen();
       setStep(2);
+
+      if (opts && opts.autoOcr && model.pdfType === 'scanned') {
+        announce(`Opened ${fileName}. Starting private on-device OCR to read text from your photo.`);
+        runOnDeviceOcr();
+        return;
+      }
 
       const firstField = getVisibleFields()[0];
       const firstHint = firstField ? ` First field is ${firstField.label} on Page ${firstField.pageNum}.` : ' Reading-only document.';
@@ -1056,6 +1126,138 @@
     if (els.prefilledCsvBtn) els.prefilledCsvBtn.addEventListener('click', downloadAnswersCsv);
     if (els.prefilledReviewBtn) els.prefilledReviewBtn.addEventListener('click', () => openReviewAndPreview());
     if (els.scannedChooseOtherBtn) els.scannedChooseOtherBtn.addEventListener('click', () => clearAndReset());
+    if (els.runOcrBtn) els.runOcrBtn.addEventListener('click', () => runOnDeviceOcr());
+    if (els.runOcrFirst5Btn) els.runOcrFirst5Btn.addEventListener('click', () => runOnDeviceOcr(5));
+    if (els.runHybridOcrBtn) els.runHybridOcrBtn.addEventListener('click', () => runOnDeviceOcr());
+    if (els.cancelOcrBtn) els.cancelOcrBtn.addEventListener('click', cancelOnDeviceOcr);
+  }
+
+  function updateOcrProgressUi(message, percent) {
+    if (!els.ocrProgressWrap) return;
+    const pct = Math.max(0, Math.min(100, Math.round(percent || 0)));
+    els.ocrProgressWrap.classList.remove('hidden');
+    if (els.ocrProgressText) els.ocrProgressText.textContent = message || 'Reading scanned pages privately...';
+    if (els.ocrProgressPercent) els.ocrProgressPercent.textContent = pct + '%';
+    if (els.ocrProgressBar) els.ocrProgressBar.setAttribute('aria-valuenow', String(pct));
+    if (els.ocrProgressFill) els.ocrProgressFill.style.width = pct + '%';
+  }
+
+  function cancelOnDeviceOcr() {
+    if (!state.isRunningOcr) return;
+    state.ocrToken += 1;
+    state.isRunningOcr = false;
+    if (window.ReadAndFillOcr) window.ReadAndFillOcr.terminateWorker();
+    if (els.runOcrBtn) els.runOcrBtn.disabled = false;
+    if (els.runOcrFirst5Btn) els.runOcrFirst5Btn.disabled = false;
+    if (els.runHybridOcrBtn) els.runHybridOcrBtn.disabled = false;
+    if (els.cancelOcrBtn) els.cancelOcrBtn.classList.add('hidden');
+    if (els.ocrProgressWrap) els.ocrProgressWrap.classList.add('hidden');
+    announce('Cancelled on-device OCR.');
+  }
+
+  async function runOnDeviceOcr(maxPages) {
+    if (!state.originalBytes || !state.docModel || state.isRunningOcr) return;
+    if (!window.ReadAndFillOcr || typeof window.ReadAndFillOcr.recognizePdfPages !== 'function') {
+      showFormError('On-device OCR engine is not loaded.');
+      return;
+    }
+
+    clearFormError();
+    state.ocrToken += 1;
+    const myOcrToken = state.ocrToken;
+    const myLoadToken = state.loadToken;
+    state.isRunningOcr = true;
+
+    const pendingIndices = Array.isArray(state.docModel.scannedPageIndices) && state.docModel.scannedPageIndices.length
+      ? state.docModel.scannedPageIndices.slice()
+      : Array.from({ length: state.docModel.numPages }, (_, i) => i);
+    const targetIndices = (typeof maxPages === 'number' && maxPages > 0)
+      ? pendingIndices.slice(0, maxPages)
+      : pendingIndices;
+
+    // Ensure progress card is visible even for hybrid PDFs
+    if (els.scannedNotice) els.scannedNotice.classList.remove('hidden');
+    if (els.hybridScannedNotice) els.hybridScannedNotice.classList.add('hidden');
+    if (els.runOcrBtn) els.runOcrBtn.disabled = true;
+    if (els.runOcrFirst5Btn) els.runOcrFirst5Btn.disabled = true;
+    if (els.runHybridOcrBtn) els.runHybridOcrBtn.disabled = true;
+    if (els.cancelOcrBtn) els.cancelOcrBtn.classList.remove('hidden');
+    updateOcrProgressUi('Starting private on-device OCR...', 3);
+    announce(`Starting private on-device OCR for ${targetIndices.length} ${targetIndices.length === 1 ? 'page' : 'pages'}. Nothing leaves your device.`);
+
+    try {
+      const res = await window.ReadAndFillOcr.recognizePdfPages(
+        state.originalBytes,
+        targetIndices,
+        (info) => {
+          if (myOcrToken !== state.ocrToken) return;
+          updateOcrProgressUi(info.message, info.percent);
+        },
+        () => myOcrToken !== state.ocrToken || myLoadToken !== state.loadToken
+      );
+
+      if (res.cancelled || myOcrToken !== state.ocrToken || myLoadToken !== state.loadToken) return;
+
+      Object.assign(state.ocrCachePages, res.ocrPages || {});
+      Object.assign(state.ocrCacheLines, res.ocrLines || {});
+
+      const newModel = await window.ClearFormAnalyzer.analyzePdf(
+        state.originalBytes,
+        state.docModel.fileName,
+        { ocrPages: state.ocrCachePages, ocrLines: state.ocrCacheLines }
+      );
+      if (myOcrToken !== state.ocrToken || myLoadToken !== state.loadToken) return;
+
+      // Preserve any answers the user may have already entered on digital pages of a hybrid PDF
+      const prevValuesById = new Map();
+      if (state.docModel && Array.isArray(state.docModel.fields)) {
+        state.docModel.fields.forEach(f => {
+          if (f.acroName && isFieldFilled(f)) prevValuesById.set(f.acroName, { value: f.value, signatureMode: f.signatureMode, signatureDataUrl: f.signatureDataUrl });
+        });
+      }
+      if (prevValuesById.size > 0) {
+        newModel.fields.forEach(f => {
+          if (f.acroName && prevValuesById.has(f.acroName)) {
+            Object.assign(f, prevValuesById.get(f.acroName));
+          }
+        });
+      }
+
+      state.docModel = newModel;
+      state.filledBytes = null;
+      state.focusIndex = 0;
+      state.hideOfficeUse = newModel.hasOfficeUseFields;
+      els.toggleHideOffice.checked = state.hideOfficeUse;
+      els.officeUseToggleWrap.classList.toggle('hidden', !newModel.hasOfficeUseFields);
+
+      const visibleCount = newModel.fields.filter(f => !(state.hideOfficeUse && f.officeUse)).length;
+      state.viewMode = visibleCount === 0 ? 'read-only' : 'all';
+
+      renderDocumentScreen();
+
+      if (newModel.pdfType === 'scanned') {
+        showFormError('On-device OCR could not find readable printed text in this scan. Make sure the photo is bright, sharp, and upright.');
+        announce('On-device OCR could not detect readable printed text.');
+      } else {
+        announce(`Private on-device OCR finished. Found ${visibleCount} form ${visibleCount === 1 ? 'field' : 'fields'} and readable text.`);
+        els.docTitleHeading.setAttribute('tabindex', '-1');
+        els.docTitleHeading.focus();
+      }
+    } catch (err) {
+      if (myOcrToken === state.ocrToken) {
+        showFormError('On-device OCR failed: ' + (err.message || err));
+        announce('On-device OCR failed.');
+      }
+    } finally {
+      if (myOcrToken === state.ocrToken) {
+        state.isRunningOcr = false;
+        if (els.runOcrBtn) els.runOcrBtn.disabled = false;
+        if (els.runOcrFirst5Btn) els.runOcrFirst5Btn.disabled = false;
+        if (els.runHybridOcrBtn) els.runHybridOcrBtn.disabled = false;
+        if (els.cancelOcrBtn) els.cancelOcrBtn.classList.add('hidden');
+        if (els.ocrProgressWrap) els.ocrProgressWrap.classList.add('hidden');
+      }
+    }
   }
 
   function syncModeButtons() {
@@ -1155,7 +1357,24 @@
         els.prefilledNotice.classList.add('hidden');
       }
     }
-    els.scannedNotice.classList.toggle('hidden', model.pdfType !== 'scanned');
+    const isScannedDoc = model.pdfType === 'scanned';
+    els.scannedNotice.classList.toggle('hidden', !isScannedDoc);
+    if (els.runOcrFirst5Btn) {
+      els.runOcrFirst5Btn.classList.toggle('hidden', !isScannedDoc || model.numPages <= 5);
+    }
+    if (els.hybridScannedNotice && els.hybridScannedText) {
+      const remScanned = !isScannedDoc && Array.isArray(model.scannedPageIndices) ? model.scannedPageIndices : [];
+      if (remScanned.length > 0) {
+        const pageList = remScanned.slice(0, 6).map(i => i + 1).join(', ') + (remScanned.length > 6 ? '…' : '');
+        els.hybridScannedText.textContent = `${remScanned.length} ${remScanned.length === 1 ? 'page' : 'pages'} in this PDF appear to be scanned images (Page ${pageList}). Read them privately on your device?`;
+        els.hybridScannedNotice.classList.remove('hidden');
+      } else {
+        els.hybridScannedNotice.classList.add('hidden');
+      }
+    }
+    if (els.ocrCompleteNotice) {
+      els.ocrCompleteNotice.classList.toggle('hidden', !model.usedOcr);
+    }
 
     if (els.readerToolsPanel) {
       els.readerToolsPanel.open = (totalFields === 0 || state.viewMode === 'read-only') && model.pdfType !== 'scanned';
@@ -3495,6 +3714,15 @@
     if (els.encryptedNotice) els.encryptedNotice.classList.add('hidden');
     if (els.xfaNotice) els.xfaNotice.classList.add('hidden');
     if (els.scannedNotice) els.scannedNotice.classList.add('hidden');
+    if (els.hybridScannedNotice) els.hybridScannedNotice.classList.add('hidden');
+    if (els.ocrCompleteNotice) els.ocrCompleteNotice.classList.add('hidden');
+    if (els.ocrProgressWrap) els.ocrProgressWrap.classList.add('hidden');
+    if (els.cancelOcrBtn) els.cancelOcrBtn.classList.add('hidden');
+    state.ocrToken += 1;
+    state.isRunningOcr = false;
+    state.ocrCachePages = {};
+    state.ocrCacheLines = {};
+    if (window.ReadAndFillOcr) window.ReadAndFillOcr.terminateWorker();
     if (els.prefilledNotice) els.prefilledNotice.classList.add('hidden');
     if (els.downloadSuccessBanner) {
       els.downloadSuccessBanner.textContent = '';

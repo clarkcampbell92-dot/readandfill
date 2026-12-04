@@ -51,8 +51,13 @@ window.ClearFormAnalyzer = (function () {
 
   /**
    * Main entry point: analyzes raw PDF ArrayBuffer entirely in memory.
+   * Optional `options`: { ocrPages: { [pageIndex]: rawTextItems[] }, ocrLines: { [pageIndex]: vectorLines[] } }
    */
-  async function analyzePdf(arrayBuffer, fileName) {
+  async function analyzePdf(arrayBuffer, fileName, options) {
+    const ocrPages = (options && options.ocrPages) || null;
+    const ocrLines = (options && options.ocrLines) || null;
+    let usedOcr = false;
+    const scannedPageIndices = [];
     const bytesForPdfLib = new Uint8Array(arrayBuffer.slice(0));
     const bytesForPdfJs = new Uint8Array(arrayBuffer.slice(0));
 
@@ -126,14 +131,28 @@ window.ClearFormAnalyzer = (function () {
         const vectorBoxes = vectorShapes.boxes;
         const vectorCheckboxes = vectorShapes.checkboxes;
 
-        const rawTextItems = normalizeTextItems(textContent);
+        let rawTextItems = normalizeTextItems(textContent);
+        const nativeCharCount = rawTextItems.map(t => t.str).join(' ').replace(/\s+/g, '').length;
+        const pageAcroFields = acroByPage[pageIndex] || [];
+
+        if (nativeCharCount < 15 && pageAcroFields.length === 0) {
+          if (ocrPages && Array.isArray(ocrPages[pageIndex]) && ocrPages[pageIndex].length > 0) {
+            rawTextItems = ocrPages[pageIndex];
+            usedOcr = true;
+            if (ocrLines && Array.isArray(ocrLines[pageIndex]) && ocrLines[pageIndex].length > 0) {
+              ocrLines[pageIndex].forEach(l => vectorLines.push(l));
+            }
+          } else {
+            scannedPageIndices.push(pageIndex);
+          }
+        }
+
         const pagePlainText = rawTextItems.map(t => t.str).join(' ');
         totalTextChars += pagePlainText.replace(/\s+/g, '').length;
 
         const rows = groupItemsIntoRows(rawTextItems, pageWidth);
         const filteredVectorLines = filterTextUnderlines(vectorLines, rows, pageWidth);
 
-        const pageAcroFields = acroByPage[pageIndex] || [];
         let pageFlow = [];
 
         if (pageAcroFields.length > 0) {
@@ -202,6 +221,12 @@ window.ClearFormAnalyzer = (function () {
     if (totalTextChars < 25 && !hasAcroForms) {
       pdfType = 'scanned';
       pdfTypeLabel = 'Scanned / Image-Only PDF';
+    } else if (usedOcr && totalFlatFields > 0) {
+      pdfType = 'ocr-form';
+      pdfTypeLabel = 'Scanned PDF (Read Privately with On-Device OCR)';
+    } else if (usedOcr) {
+      pdfType = 'ocr-text';
+      pdfTypeLabel = 'Scanned PDF (Read Privately with On-Device OCR)';
     } else if (totalAcroFields > 0 && totalFlatFields > 0) {
       pdfType = 'hybrid';
       pdfTypeLabel = 'Hybrid PDF (Fillable + Blank-Line Fields)';
@@ -223,6 +248,8 @@ window.ClearFormAnalyzer = (function () {
       fileName: fileName || 'document.pdf',
       pdfType,
       pdfTypeLabel,
+      usedOcr,
+      scannedPageIndices,
       isEncrypted,
       hasXfa,
       numPages,
