@@ -21,8 +21,8 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/png" sizes="192x192" href="icons/logo-rf-192.png">
   <link rel="apple-touch-icon" href="icons/logo-rf-192.png">
-  <script src="js/theme-init.js?v=14"></script>
-  <link rel="stylesheet" href="styles.css?v=14">
+  <script src="js/theme-init.js?v=15"></script>
+  <link rel="stylesheet" href="styles.css?v=15">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -215,20 +215,21 @@
           Read &amp; Fill turns any PDF into a large-print, high-contrast document and accessible form right inside your browser—listen aloud, save an easy-to-read copy, or fill it out and save a brand-new filled copy (your original PDF stays untouched).
         </p>
 
-        <div id="drop-zone" class="drop-zone" role="region" aria-label="Open local PDF area">
+        <div id="drop-zone" class="drop-zone" role="region" aria-label="Open local PDF or paper-form photo area">
           <input
             type="file"
             id="pdf-file-input"
             class="sr-only"
             tabindex="-1"
             aria-hidden="true"
-            accept="application/pdf,.pdf"
+            accept="application/pdf,.pdf,image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"
+            multiple
           >
-          <p class="drop-zone-title">Drop your PDF here</p>
-          <p class="drop-zone-sub">or choose a file directly from your computer or phone (never sent online)</p>
+          <p class="drop-zone-title">Drop your PDF or paper-form photo here</p>
+          <p class="drop-zone-sub">supports fillable PDFs, flat PDFs, scanned PDFs, and JPG/PNG photos of paper mail (never sent online)</p>
           <div class="upload-actions">
             <button type="button" class="action-btn primary large-cta" id="choose-file-btn">
-              Choose PDF File
+              Choose PDF or Photo
             </button>
           </div>
         </div>
@@ -417,17 +418,52 @@
         <div id="key-info-body" class="key-info-body"></div>
       </details>
 
-      <!-- Scanned PDF notice -->
-      <div id="scanned-notice" class="warning-card hidden" role="alert">
+      <!-- Scanned PDF / Private On-Device OCR Card -->
+      <div id="scanned-notice" class="warning-card hidden" role="region" aria-label="Scanned PDF on-device OCR">
         <h3>This PDF appears to be a scanned image</h3>
-        <p>
-          It does not contain readable digital text or built-in form fields. Right now Read &amp; Fill supports interactive fillable PDFs and digital blank-line PDFs. Tip: you can run free text recognition (OCR) in Apple Preview, Google Drive, or Microsoft Lens first, or wait for our planned offline OCR update.
+        <p id="scanned-notice-desc">
+          It does not contain digital text yet—but Read &amp; Fill can read it privately right on your device using offline OCR (nothing is ever uploaded). First-time setup loads a small ~6 MB local English reading model from this site, then works in Airplane Mode.
         </p>
-        <div class="page-jump-list" style="margin-top: 12px;">
-          <button type="button" id="scanned-choose-other-btn" class="action-btn primary small-btn">
+        <div class="page-jump-list" style="margin-top: 14px;">
+          <button type="button" id="run-ocr-btn" class="action-btn primary">
+            Read Scanned PDF Privately (On-Device OCR)
+          </button>
+          <button type="button" id="run-ocr-first5-btn" class="action-btn secondary hidden">
+            Read First 5 Pages Fast
+          </button>
+          <button type="button" id="cancel-ocr-btn" class="action-btn secondary hidden">
+            Cancel OCR
+          </button>
+          <button type="button" id="scanned-choose-other-btn" class="action-btn secondary small-btn">
             Choose a Different PDF
           </button>
         </div>
+        <div id="ocr-progress-wrap" class="ocr-progress-wrap hidden" role="status" aria-live="polite">
+          <div class="progress-meta">
+            <span id="ocr-progress-text">Preparing private on-device OCR...</span>
+            <span id="ocr-progress-percent">0%</span>
+          </div>
+          <div class="progress-track" role="progressbar" aria-label="On-device OCR progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="ocr-progress-bar">
+            <div class="progress-fill" id="ocr-progress-fill"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Hybrid PDF (Some Scanned Pages) Banner -->
+      <div id="hybrid-scanned-notice" class="warning-card hidden" role="region" aria-label="Scanned pages found in PDF">
+        <div class="prefilled-banner-row">
+          <p id="hybrid-scanned-text" class="zero-margin"></p>
+          <button type="button" id="run-hybrid-ocr-btn" class="action-btn primary small-btn">
+            Read Scanned Pages Privately (On-Device OCR)
+          </button>
+        </div>
+      </div>
+
+      <!-- OCR Accuracy Reminder Banner -->
+      <div id="ocr-complete-notice" class="key-info-card hidden" role="note">
+        <p class="zero-margin">
+          <strong>Read privately with On-Device OCR:</strong> Nothing left your device. Because scanned text recognition can occasionally misread small print or handwriting, please double-check important names, dates, and numbers before saving.
+        </p>
       </div>
 
       <!-- WHOLE DOCUMENT / READING ONLY VIEW -->
@@ -756,10 +792,11 @@
   <script src="vendor/pdf-lib.min.js"></script>
 
   <!-- Read & Fill Config & Modules -->
-  <script src="js/config.js?v=14"></script>
-  <script src="js/pdf-analyzer.js?v=14"></script>
-  <script src="js/pdf-writer.js?v=14"></script>
-  <script src="js/demo-pdfs.js?v=14"></script>
-  <script src="js/app.js?v=14"></script>
+  <script src="js/config.js?v=15"></script>
+  <script src="js/ocr-engine.js?v=15"></script>
+  <script src="js/pdf-analyzer.js?v=15"></script>
+  <script src="js/pdf-writer.js?v=15"></script>
+  <script src="js/demo-pdfs.js?v=15"></script>
+  <script src="js/app.js?v=15"></script>
 </body>
 </html>

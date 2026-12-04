@@ -1871,6 +1871,15 @@ html.size-massive .floating-next-btn {
   font-weight: 800;
 }
 
+.ocr-progress-wrap {
+  margin-top: 16px;
+}
+
+.ocr-progress-wrap .progress-meta {
+  margin-bottom: 8px;
+  font-weight: 800;
+}
+
 .download-success-banner {
   margin-top: 14px;
   padding: 14px 18px;

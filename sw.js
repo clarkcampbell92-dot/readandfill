@@ -6,7 +6,7 @@
    - Cache-first for vendored libraries & icons.
    ========================================================================== */
 
-const CACHE_NAME = 'readandfill-offline-v14';
+const CACHE_NAME = 'readandfill-offline-v15';
 const ASSETS = [
   './',
   './index.html',
@@ -23,6 +23,7 @@ const ASSETS = [
   './vendor/pdf-lib.min.js',
   './js/theme-init.js',
   './js/config.js',
+  './js/ocr-engine.js',
   './js/pdf-analyzer.js',
   './js/pdf-writer.js',
   './js/demo-pdfs.js',
@@ -49,8 +50,14 @@ const ALLOWED_PATHS = new Set([
   '/vendor/pdf.worker.min.js',
   '/vendor/pdf.min.js',
   '/vendor/pdf-lib.min.js',
+  '/vendor/ocr/tesseract.min.js',
+  '/vendor/ocr/worker.min.js',
+  '/vendor/ocr/tesseract-core-lstm.wasm.js',
+  '/vendor/ocr/tesseract-core-simd-lstm.wasm.js',
+  '/vendor/ocr/eng.traineddata.gz',
   '/js/theme-init.js',
   '/js/config.js',
+  '/js/ocr-engine.js',
   '/js/pdf-analyzer.js',
   '/js/pdf-writer.js',
   '/js/demo-pdfs.js',
