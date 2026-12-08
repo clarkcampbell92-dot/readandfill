@@ -6,7 +6,7 @@
    - Network-first for HTML/CSS/JS; cache-first for vendored libraries & icons.
    ========================================================================== */
 
-const CACHE_NAME = 'readandfill-offline-v18';
+const CACHE_NAME = 'readandfill-offline-v19';
 const OCR_CACHE_NAME = 'readandfill-ocr-v1';
 
 const ASSETS = [

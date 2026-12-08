@@ -752,7 +752,7 @@ html.dyslexia-friendly .big-select {
 .badge {
   display: inline-block;
   padding: 6px 14px;
-  border-radius: 999px;
+  border-radius: var(--radius);
   background: var(--accent);
   color: var(--accent-text);
   font-size: 0.72rem;
@@ -1700,7 +1700,10 @@ html.theme-cream .sig-canvas {
     color: HighlightText;
     border-color: Highlight;
   }
+  .sig-pad-frame,
   .sig-canvas {
+    forced-color-adjust: none;
+    background: #ffffff !important;
     filter: none !important;
   }
 }
@@ -1832,16 +1835,17 @@ html.theme-cream .sig-canvas {
     padding-bottom: 160px;
   }
   body.floating-jump-open {
-    padding-bottom: 84px;
+    padding-bottom: 100px;
   }
   .floating-next-btn {
-    right: 12px;
-    bottom: 12px;
-    left: 12px;
+    left: auto;
+    right: 10px;
+    bottom: 10px;
     width: auto;
-    min-height: 48px;
-    padding: 10px 14px;
-    font-size: 0.8rem;
+    max-width: calc(100vw - 20px);
+    min-height: 44px;
+    padding: 8px 14px;
+    font-size: 0.72rem;
   }
   body.speech-dock-open .floating-next-btn {
     display: none;
