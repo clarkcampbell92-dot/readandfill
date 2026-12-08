@@ -187,6 +187,7 @@
     reviewFilterEmptyBtn: $('review-filter-empty-btn'),
     readAllAnswersBtn: $('read-all-answers-btn'),
     step3ExportCsvBtn: $('step3-export-csv-btn'),
+    incompleteWarningBox: $('incomplete-warning-box'),
     unsignedWarningBox: $('unsigned-warning-box'),
     answersReviewList: $('answers-review-list'),
     previewFitBtn: $('preview-fit-btn'),
@@ -869,7 +870,7 @@
     });
   }
 
-  function setStep(stepNumber, fromPopState = false) {
+  function setStep(stepNumber, fromPopState = false, skipScroll = false) {
     stopSpeaking();
     const prevStep = state.currentStep;
     state.currentStep = stepNumber;
@@ -892,7 +893,9 @@
 
     syncFloatingJumpVisibility();
 
-    window.scrollTo({ top: 0, behavior: getScrollBehavior() });
+    if (!skipScroll) {
+      window.scrollTo({ top: 0, behavior: getScrollBehavior() });
+    }
   }
 
   /* ------------------------------------------------------------------------
@@ -2458,7 +2461,7 @@
     });
 
     input.addEventListener('blur', () => {
-      if (field.fieldType === 'email' && field.value && field.value.trim()) {
+      if (field.value && String(field.value).trim() && ['email', 'state', 'phone', 'date', 'expdate', 'zip', 'card', 'cvv'].includes(field.fieldType)) {
         syncValidation(true);
       }
     });
@@ -3393,26 +3396,127 @@
     return raw;
   }
 
+  function getReviewIssue(field) {
+    if (!field || !isFieldFilled(field)) return '';
+    if (field.fieldType === 'signature' && field.signatureMode === 'draw') return '';
+    const val = String(field.value || '').trim();
+    if (!val) return '';
+
+    const res = getValidationResult(val, field);
+    if (res && res.status === 'warn' && res.text) return res.text;
+
+    const ft = field.fieldType;
+    const digits = val.replace(/\D/g, '');
+    if (ft === 'phone') {
+      const isIntl = val.startsWith('+');
+      if (isIntl && digits.length < 7) return 'Phone number looks too short.';
+      if (!isIntl && digits.length < 10) return `Phone number looks incomplete (${digits.length} of 10 digits).`;
+    } else if (ft === 'email') {
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(val)) return 'Email address looks incomplete (needs @ and a domain like .com).';
+    } else if (ft === 'date') {
+      if (digits.length < 8) return `Date looks incomplete (${digits.length} of 8 digits).`;
+    } else if (ft === 'expdate') {
+      if (digits.length < 4) return 'Expiration date looks incomplete (MM/YY).';
+    } else if (ft === 'zip') {
+      if (/[a-zA-Z]/.test(val)) {
+        if (val.replace(/[^a-zA-Z0-9]/g, '').length < 4) return 'Postal code looks incomplete.';
+      } else if (digits.length < 4 || (digits.length > 5 && digits.length < 9)) {
+        return 'ZIP / postal code looks incomplete.';
+      }
+    } else if (ft === 'card') {
+      if (digits.length < 13) return `Card number looks incomplete (${digits.length} digits).`;
+    } else if (ft === 'cvv') {
+      if (digits.length < 3) return 'Security code looks incomplete (needs 3 or 4 digits).';
+    } else if (ft === 'state') {
+      if (val.length === 1) return 'State looks incomplete.';
+      if (val.length === 2 && !US_STATES.has(val.toUpperCase())) return 'Double-check 2-letter US state abbreviation.';
+    } else if (ft === 'signature' && val.length < 2) {
+      return 'Typed signature looks too short.';
+    }
+    return '';
+  }
+
+  function getStep3PendingIssues() {
+    const visible = getVisibleFields();
+    const unsignedSigs = visible.filter(
+      f => f.fieldType === 'signature' && !f.sectionOptional && !isFieldFilled(f)
+    );
+    const incompleteAnswers = visible
+      .filter(isFieldFilled)
+      .map(f => ({ field: f, reason: getReviewIssue(f) }))
+      .filter(x => Boolean(x.reason));
+    return { unsignedSigs, incompleteAnswers };
+  }
+
+  function confirmSaveWithIssues(actionWord) {
+    const { unsignedSigs, incompleteAnswers } = getStep3PendingIssues();
+    if (!unsignedSigs.length && !incompleteAnswers.length) return true;
+
+    const parts = [];
+    if (incompleteAnswers.length) {
+      parts.push(`${incompleteAnswers.length} ${incompleteAnswers.length === 1 ? 'answer looks' : 'answers look'} incomplete or mistyped`);
+    }
+    if (unsignedSigs.length) {
+      parts.push(`${unsignedSigs.length} unsigned signature ${unsignedSigs.length === 1 ? 'field is' : 'fields are'} still blank`);
+    }
+    const ok = window.confirm(`Heads up: ${parts.join(' and ')}. ${actionWord} anyway?`);
+    if (!ok) {
+      const targetBox = incompleteAnswers.length ? els.incompleteWarningBox : els.unsignedWarningBox;
+      if (targetBox && !targetBox.classList.contains('hidden')) {
+        targetBox.setAttribute('tabindex', '-1');
+        targetBox.focus();
+        targetBox.scrollIntoView({ behavior: getScrollBehavior(), block: 'center' });
+      }
+    }
+    return ok;
+  }
+
   function renderAnswersReviewList() {
     const host = els.answersReviewList;
     if (!host || !state.docModel) return;
     host.innerHTML = '';
 
+    const { unsignedSigs, incompleteAnswers } = getStep3PendingIssues();
+    const issueMap = new Map(incompleteAnswers.map(x => [x.field.id, x.reason]));
+
+    const incompleteBox = els.incompleteWarningBox;
+    if (incompleteBox) {
+      incompleteBox.innerHTML = '';
+      if (incompleteAnswers.length) {
+        incompleteBox.classList.remove('hidden');
+        const p = document.createElement('p');
+        p.style.margin = '0 0 10px';
+        p.textContent = `Heads up: ${incompleteAnswers.length} ${incompleteAnswers.length === 1 ? 'answer looks' : 'answers look'} incomplete or mistyped:`;
+        incompleteBox.appendChild(p);
+        const btnRow = document.createElement('div');
+        btnRow.className = 'page-jump-list';
+        incompleteAnswers.forEach(({ field, reason }) => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'action-btn secondary small-btn';
+          b.textContent = `Jump to Fix (Page ${field.pageNum}: ${field.label})`;
+          b.title = reason;
+          b.addEventListener('click', () => jumpBackToEditField(field));
+          btnRow.appendChild(b);
+        });
+        incompleteBox.appendChild(btnRow);
+      } else {
+        incompleteBox.classList.add('hidden');
+      }
+    }
+
     const unsignedBox = els.unsignedWarningBox;
     if (unsignedBox) {
       unsignedBox.innerHTML = '';
-      const unsignedRequiredSigs = getVisibleFields().filter(
-        f => f.fieldType === 'signature' && !f.sectionOptional && !isFieldFilled(f)
-      );
-      if (unsignedRequiredSigs.length) {
+      if (unsignedSigs.length) {
         unsignedBox.classList.remove('hidden');
         const p = document.createElement('p');
         p.style.margin = '0 0 10px';
-        p.textContent = `Heads up: ${unsignedRequiredSigs.length} unsigned signature ${unsignedRequiredSigs.length === 1 ? 'field is' : 'fields are'} still blank:`;
+        p.textContent = `Heads up: ${unsignedSigs.length} unsigned signature ${unsignedSigs.length === 1 ? 'field is' : 'fields are'} still blank:`;
         unsignedBox.appendChild(p);
         const btnRow = document.createElement('div');
         btnRow.className = 'page-jump-list';
-        unsignedRequiredSigs.forEach(sig => {
+        unsignedSigs.forEach(sig => {
           const b = document.createElement('button');
           b.type = 'button';
           b.className = 'action-btn secondary small-btn';
@@ -3514,6 +3618,13 @@
       info.appendChild(meta);
       info.appendChild(lbl);
       info.appendChild(val);
+      const issueReason = issueMap.get(field.id);
+      if (issueReason) {
+        const warnP = document.createElement('p');
+        warnP.className = 'answer-review-issue';
+        warnP.textContent = `\u26A0 Needs check: ${issueReason}`;
+        info.appendChild(warnP);
+      }
       row.appendChild(info);
 
       const editBtn = document.createElement('button');
@@ -3538,7 +3649,7 @@
   }
 
   function jumpBackToEditField(field) {
-    setStep(2);
+    setStep(2, false, true);
     if (state.viewMode === 'read-only') {
       state.viewMode = 'all';
       syncModeButtons();
@@ -3573,6 +3684,7 @@
 
   async function triggerSharePdf() {
     if (!state.filledBytes || !state.docModel) return;
+    if (!confirmSaveWithIssues('Share')) return;
     const baseName = safeBaseName();
     const outName = `${baseName}-filled.pdf`;
     try {
@@ -3649,6 +3761,7 @@
 
   function triggerPrintPdf() {
     if (!state.filledBytes) return;
+    if (!confirmSaveWithIssues('Print')) return;
     const blob = new Blob([state.filledBytes], { type: 'application/pdf' });
     const url = registerBlobUrl(blob, 0);
 
@@ -3707,6 +3820,7 @@
 
   function triggerDownload() {
     if (!state.filledBytes || !state.docModel) return;
+    if (!confirmSaveWithIssues('Download')) return;
     const blob = new Blob([state.filledBytes], { type: 'application/pdf' });
     const url = registerBlobUrl(blob, 15000);
     const baseName = safeBaseName();
@@ -3876,6 +3990,10 @@
     els.focusCardHost.innerHTML = '';
     els.previewPagesHost.innerHTML = '';
     if (els.answersReviewList) els.answersReviewList.innerHTML = '';
+    if (els.incompleteWarningBox) {
+      els.incompleteWarningBox.innerHTML = '';
+      els.incompleteWarningBox.classList.add('hidden');
+    }
     if (els.unsignedWarningBox) {
       els.unsignedWarningBox.innerHTML = '';
       els.unsignedWarningBox.classList.add('hidden');
@@ -4460,36 +4578,77 @@
     }
 
     let deferredInstallPrompt = null;
-    const installBtns = [$('install-app-upload-btn'), $('install-app-footer-btn')].filter(Boolean);
+    const installUploadBtn = $('install-app-upload-btn');
+    const installFooterBtn = $('install-app-footer-btn');
+    const installModal = $('modal-install');
+    const installActiveNote = $('install-active-form-note');
+    const installNativeWrap = $('install-native-prompt-wrap');
+    const triggerNativeInstallBtn = $('trigger-native-install-btn');
+
+    let installReturnFocusEl = null;
+    const openInstallModal = () => {
+      if (!installModal) return;
+      installReturnFocusEl = document.activeElement;
+      const hasActiveAnswers = Boolean(state.docModel && (state.docModel.fields || []).some(isFieldFilled));
+      if (installActiveNote) installActiveNote.classList.toggle('hidden', !hasActiveAnswers);
+      if (installNativeWrap) installNativeWrap.classList.toggle('hidden', !deferredInstallPrompt);
+      if (typeof installModal.showModal === 'function') installModal.showModal();
+      else installModal.setAttribute('open', 'open');
+      const heading = installModal.querySelector('h2[tabindex="-1"]');
+      if (heading) heading.focus();
+    };
+
+    if (installModal) {
+      installModal.addEventListener('close', () => {
+        if (installReturnFocusEl && installReturnFocusEl.isConnected && installReturnFocusEl.offsetParent !== null) {
+          try { installReturnFocusEl.focus({ preventScroll: true }); } catch (_) {}
+        }
+        installReturnFocusEl = null;
+      });
+    }
 
     window.addEventListener('beforeinstallprompt', (e) => {
       e.preventDefault();
       deferredInstallPrompt = e;
-      installBtns.forEach(b => b.classList.remove('hidden'));
+      if (installUploadBtn) installUploadBtn.classList.remove('hidden');
     });
 
-    installBtns.forEach(btn => {
-      btn.addEventListener('click', async () => {
-        if (!deferredInstallPrompt) return;
-        try {
-          await deferredInstallPrompt.prompt();
-          await deferredInstallPrompt.userChoice;
-        } catch (_) {}
-        deferredInstallPrompt = null;
-        installBtns.forEach(b => b.classList.add('hidden'));
-      });
+    [installUploadBtn, installFooterBtn].filter(Boolean).forEach(btn => {
+      btn.addEventListener('click', openInstallModal);
     });
+
+    if (triggerNativeInstallBtn) {
+      triggerNativeInstallBtn.addEventListener('click', async () => {
+        if (!deferredInstallPrompt) {
+          if (installNativeWrap) installNativeWrap.classList.add('hidden');
+          return;
+        }
+        const promptEvt = deferredInstallPrompt;
+        deferredInstallPrompt = null;
+        if (installNativeWrap) installNativeWrap.classList.add('hidden');
+        try {
+          if (installModal && typeof installModal.close === 'function' && installModal.open) {
+            installModal.close();
+          }
+          await promptEvt.prompt();
+          await promptEvt.userChoice;
+        } catch (_) {}
+      });
+    }
 
     window.addEventListener('appinstalled', () => {
-      installBtns.forEach(b => b.classList.add('hidden'));
+      deferredInstallPrompt = null;
+      if (installUploadBtn) installUploadBtn.classList.add('hidden');
+      if (installNativeWrap) installNativeWrap.classList.add('hidden');
       announce('Read and Fill installed as an offline app on your device.');
     });
 
-    // Warn before leaving if the user has entered unsaved form answers (prevents accidental Back/close loss)
+    // Warn before leaving or reloading if the user has entered unsaved form answers (prevents accidental F5/close loss)
     window.addEventListener('beforeunload', (e) => {
-      if (state.docModel && getVisibleFields().some(isFieldFilled)) {
+      if (state.docModel && (state.docModel.fields || []).some(isFieldFilled)) {
         e.preventDefault();
         e.returnValue = '';
+        return '';
       }
     });
 
