@@ -21,8 +21,8 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/png" sizes="192x192" href="icons/logo-rf-192.png">
   <link rel="apple-touch-icon" href="icons/logo-rf-192.png">
-  <script src="js/theme-init.js?v=16"></script>
-  <link rel="stylesheet" href="styles.css?v=16">
+  <script src="js/theme-init.js?v=18"></script>
+  <link rel="stylesheet" href="styles.css?v=18">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -540,6 +540,9 @@
           Review your answers and completed pages below, then click Download or Print when you are ready.
         </p>
 
+        <div id="incomplete-warning-box" class="warning-card hidden" role="region" aria-label="Incomplete answers reminder" style="margin-bottom: 14px;"></div>
+        <div id="unsigned-warning-box" class="warning-card hidden" role="region" aria-label="Unsigned signature reminder" style="margin-bottom: 14px;"></div>
+
         <div class="save-actions-row">
           <button type="button" id="download-again-btn" class="action-btn primary large-cta">
             Download Filled PDF
@@ -579,7 +582,6 @@
             </div>
           </div>
           <p class="muted-note">Double-check your typed answers in large print, check any empty fields you may have skipped, or listen aloud (numbers read digit-by-digit) before downloading.</p>
-          <div id="unsigned-warning-box" class="warning-card hidden" role="region" aria-label="Unsigned signature reminder"></div>
           <ul id="answers-review-list" class="answers-review-list"></ul>
         </div>
 
@@ -638,7 +640,7 @@
       <a id="footer-github-link" class="action-btn secondary small-btn" href="https://github.com/clarkcampbell92-dot/readandfill" target="_blank" rel="noopener noreferrer">
         Source Code (GitHub)
       </a>
-      <button type="button" id="install-app-footer-btn" class="action-btn secondary small-btn hidden">
+      <button type="button" id="install-app-footer-btn" class="action-btn secondary small-btn">
         Install Offline App
       </button>
     </div>
@@ -806,16 +808,52 @@
     </div>
   </dialog>
 
+  <!-- ==================== MODAL: INSTALL OFFLINE APP ==================== -->
+  <dialog id="modal-install" class="a11y-dialog" aria-labelledby="modal-install-title">
+    <div class="dialog-header">
+      <h2 id="modal-install-title" tabindex="-1">Install Read &amp; Fill Offline</h2>
+      <button type="button" class="action-btn secondary small-btn dialog-close-btn" data-close-dialog="modal-install">
+        Close (Esc)
+      </button>
+    </div>
+
+    <div class="dialog-body">
+      <div id="install-active-form-note" class="warning-card hidden" role="note" style="margin-bottom: 14px;">
+        <strong>Heads up:</strong> You have a form open right now. Finish and download your filled PDF first before installing so your browser does not reload this tab.
+      </div>
+      <p>
+        You can install Read &amp; Fill on your computer or phone so it opens like a regular app and works even in Airplane Mode:
+      </p>
+      <ul class="clean-list">
+        <li><strong>Chrome / Edge (Windows, Mac, Chromebook):</strong> Click the <strong>Install icon</strong> on the right side of the address bar, or open the browser menu (&vellip;) &rarr; <em>Cast, save, and share</em> / <em>Apps</em> &rarr; <strong>Install Read &amp; Fill</strong>.</li>
+        <li><strong>iPhone / iPad (Safari):</strong> Tap the <strong>Share</strong> button at the bottom, then tap <strong>Add to Home Screen</strong>.</li>
+        <li><strong>Android (Chrome):</strong> Tap the menu (&vellip;) &rarr; <strong>Add to Home screen</strong> / <strong>Install app</strong>.</li>
+      </ul>
+
+      <div id="install-native-prompt-wrap" class="dialog-link-box hidden">
+        <button type="button" id="trigger-native-install-btn" class="action-btn primary">
+          Install Now (Browser Prompt)
+        </button>
+      </div>
+
+      <div class="dialog-footer-actions">
+        <button type="button" class="action-btn secondary small-btn" data-close-dialog="modal-install">
+          Close
+        </button>
+      </div>
+    </div>
+  </dialog>
+
   <!-- Offline Vendored PDF Libraries (pdf.worker.min.js runs in a real background Web Worker!) -->
   <script src="vendor/pdf.min.js"></script>
   <script src="vendor/pdf-lib.min.js"></script>
 
   <!-- Read & Fill Config & Modules -->
-  <script src="js/config.js?v=17"></script>
-  <script src="js/ocr-engine.js?v=17"></script>
-  <script src="js/pdf-analyzer.js?v=17"></script>
-  <script src="js/pdf-writer.js?v=17"></script>
-  <script src="js/demo-pdfs.js?v=17"></script>
-  <script src="js/app.js?v=17"></script>
+  <script src="js/config.js?v=18"></script>
+  <script src="js/ocr-engine.js?v=18"></script>
+  <script src="js/pdf-analyzer.js?v=18"></script>
+  <script src="js/pdf-writer.js?v=18"></script>
+  <script src="js/demo-pdfs.js?v=18"></script>
+  <script src="js/app.js?v=18"></script>
 </body>
 </html>

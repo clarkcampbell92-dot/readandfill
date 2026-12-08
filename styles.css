@@ -1707,35 +1707,42 @@ html.theme-cream .sig-canvas {
 
 @media (max-width: 640px) {
   .top-bar {
-    padding: 10px 12px;
+    padding: 8px 10px;
   }
   .top-bar-inner {
-    gap: 10px;
+    gap: 8px;
   }
   .brand-row {
-    gap: 10px;
+    gap: 8px;
   }
   .brand-mark-img {
-    width: 44px;
-    height: 44px;
+    width: 38px;
+    height: 38px;
   }
   .brand-title {
-    font-size: 1.15rem;
+    font-size: 1.05rem;
   }
   .brand-subtitle {
-    font-size: 0.72rem;
+    font-size: 0.66rem;
   }
   .top-right-controls {
-    gap: 8px;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+    width: 100%;
   }
   .top-right-controls .action-btn.small-btn,
   .privacy-pill-btn {
     min-height: 44px;
-    padding: 6px 12px;
-    font-size: 0.72rem;
+    padding: 6px 8px;
+    font-size: 0.65rem;
+    line-height: 1.2;
+    justify-content: center;
+    text-align: center;
+    width: 100%;
   }
   .step-nav {
-    margin-top: 10px;
+    margin-top: 8px;
   }
   .step-list {
     flex-wrap: nowrap;
@@ -1745,28 +1752,44 @@ html.theme-cream .sig-canvas {
     flex: 1 1 0;
     flex-direction: column;
     text-align: center;
-    gap: 4px;
-    padding: 8px 6px;
-    font-size: 0.68rem;
-    line-height: 1.2;
+    gap: 3px;
+    padding: 6px 4px;
+    font-size: 0.65rem;
+    line-height: 1.15;
   }
   .step-num {
-    width: 1.9em;
-    height: 1.9em;
-    font-size: 0.78rem;
+    width: 1.75em;
+    height: 1.75em;
+    font-size: 0.74rem;
   }
   .main-container,
   .step-nav {
-    padding: 0 12px;
+    padding: 0 10px;
   }
   .main-container {
-    margin: 12px auto 40px;
+    margin: 8px auto 36px;
   }
   .section-heading {
-    font-size: 1.25rem;
+    font-size: 1.12rem;
+    margin-bottom: 8px;
+  }
+  .lead-text {
+    font-size: 0.82rem;
+    margin-bottom: 12px;
   }
   .drop-zone {
-    padding: 20px 14px;
+    padding: 14px 12px;
+  }
+  .drop-zone-title {
+    font-size: 1rem;
+  }
+  .drop-zone-sub {
+    font-size: 0.75rem;
+    margin-bottom: 12px;
+  }
+  .demo-row {
+    margin-top: 14px;
+    padding-top: 12px;
   }
   .hero-card,
   .doc-header-card,
@@ -1878,6 +1901,13 @@ html.size-massive .floating-next-btn {
 .ocr-progress-wrap .progress-meta {
   margin-bottom: 8px;
   font-weight: 800;
+}
+
+.answer-review-issue {
+  margin: 6px 0 0;
+  color: var(--error-text);
+  font-weight: 800;
+  font-size: 0.8rem;
 }
 
 .download-success-banner {
