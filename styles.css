@@ -1740,6 +1740,10 @@ html.theme-cream .sig-canvas {
     justify-content: center;
     text-align: center;
     width: 100%;
+    border-radius: var(--radius);
+  }
+  .save-actions-row .action-btn {
+    width: 100%;
   }
   .step-nav {
     margin-top: 8px;
