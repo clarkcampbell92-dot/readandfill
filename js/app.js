@@ -58,6 +58,7 @@
     ocrCachePages: {},
     ocrCacheLines: {},
     currentStep: 1,
+    hasDownloadedLatest: false,
     announceTimer: null,
     recentTouchTime: 0,
     activeBlobUrls: new Set(),
@@ -3222,6 +3223,7 @@
   }
 
   function updateProgress() {
+    state.hasDownloadedLatest = false;
     const visible = getVisibleFields();
     const total = visible.length;
     const filled = visible.filter(isFieldFilled).length;
@@ -3697,6 +3699,7 @@
         els.downloadSuccessBanner.textContent = `\u2713 Shared "${outName}"! Your original blank PDF was not modified.`;
         els.downloadSuccessBanner.classList.remove('hidden');
       }
+      state.hasDownloadedLatest = true;
       announce(`Shared ${outName}`);
     } catch (err) {
       if (err && err.name === 'AbortError') return;
@@ -3835,6 +3838,7 @@
       els.downloadSuccessBanner.textContent = `\u2713 Saved "${outName}" to your Downloads folder! You can now attach it to an email or print it (your original blank PDF was not changed).`;
       els.downloadSuccessBanner.classList.remove('hidden');
     }
+    state.hasDownloadedLatest = true;
     announce(`Saved ${outName} to your Downloads folder`);
   }
 
@@ -3907,7 +3911,7 @@
   }
 
   function confirmClearAndReset() {
-    if (state.docModel) {
+    if (state.docModel && !state.hasDownloadedLatest) {
       const filledCount = getVisibleFields().filter(isFieldFilled).length;
       if (filledCount > 0) {
         const ok = window.confirm(`Clear all ${filledCount} entered ${filledCount === 1 ? 'answer' : 'answers'} and start over? Make sure you have already downloaded your filled PDF.`);
@@ -4645,7 +4649,7 @@
 
     // Warn before leaving or reloading if the user has entered unsaved form answers (prevents accidental F5/close loss)
     window.addEventListener('beforeunload', (e) => {
-      if (state.docModel && (state.docModel.fields || []).some(isFieldFilled)) {
+      if (state.docModel && !state.hasDownloadedLatest && (state.docModel.fields || []).some(isFieldFilled)) {
         e.preventDefault();
         e.returnValue = '';
         return '';
