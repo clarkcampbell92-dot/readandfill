@@ -6,7 +6,7 @@
    - Network-first for HTML/CSS/JS; cache-first for vendored libraries & icons.
    ========================================================================== */
 
-const CACHE_NAME = 'readandfill-offline-v19';
+const CACHE_NAME = 'readandfill-offline-v20';
 const OCR_CACHE_NAME = 'readandfill-ocr-v1';
 
 const ASSETS = [
@@ -17,6 +17,7 @@ const ASSETS = [
   './accessible-pdf-reader',
   './private-pdf-filler',
   './dyslexia-pdf-reader',
+  './scanned-pdf-ocr',
   './icons/logo-rf-192.png',
   './icons/logo-rf-512.png',
   './vendor/pdf.worker.min.js',
@@ -44,6 +45,8 @@ const ALLOWED_PATHS = new Set([
   '/private-pdf-filler.html',
   '/dyslexia-pdf-reader',
   '/dyslexia-pdf-reader.html',
+  '/scanned-pdf-ocr',
+  '/scanned-pdf-ocr.html',
   '/icons/logo-rf-192.png',
   '/icons/logo-rf-512.png',
   '/icons/icon-192.png',
